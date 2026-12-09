@@ -9,7 +9,7 @@ CREATE TABLE app_user (
   password_hash TEXT,                       -- NULL for Google-only accounts
   google_id     TEXT UNIQUE,
   display_name  TEXT NOT NULL,
-  role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
+  role          TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('reader', 'student', 'admin')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT email_lowercase CHECK (email = lower(email))
 );

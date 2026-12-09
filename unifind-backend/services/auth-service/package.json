@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node src/index.js", "dev": "node --watch src/index.js" },
-  "dependencies": { "@unifind/shared": "*", "bcryptjs": "^2.4.3" }
+  "dependencies": { "@unifind/shared": "*", "bcryptjs": "^2.4.3", "google-auth-library": "^9.0.0" }
 }

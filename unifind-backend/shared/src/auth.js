@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { config } from './config.js';
 import { forbidden, unauthorized } from './errors.js';
 
-export const ROLES = Object.freeze({ STUDENT: 'student', ADMIN: 'admin' });
+export const ROLES = Object.freeze({ READER: 'reader', STUDENT: 'student', ADMIN: 'admin' });
 
 export function signToken(user) {
   return jwt.sign({ sub: user.id, role: user.role, email: user.email }, config.jwtSecret, {

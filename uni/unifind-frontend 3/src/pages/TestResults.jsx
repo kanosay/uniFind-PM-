@@ -26,13 +26,18 @@ export default function TestResults() {
   }
 
   if (!results.length) {
+    const hasSession = sessionStorage.getItem("testResults") !== null;
     return (
       <main className="wrap">
         <div className="card accent empty">
-          <h2>No results found</h2>
-          <p className="mut">It looks like you haven't taken the test yet, or your session expired.</p>
+          <h2>{hasSession ? "No matching majors found" : "No results found"}</h2>
+          <p className="mut">
+            {hasSession
+              ? "We couldn't find any majors matching your profile. This is unusual. Please try retaking the test with different answers."
+              : "It looks like you haven't taken the test yet, or your session expired."}
+          </p>
           <Link className="btn" to="/test" style={{ marginTop: 16 }}>
-            Take the Test
+            {hasSession ? "Retake Test" : "Take the Test"}
           </Link>
         </div>
       </main>

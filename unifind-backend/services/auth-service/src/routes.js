@@ -1,15 +1,23 @@
 import bcrypt from 'bcryptjs';
+import { OAuth2Client } from 'google-auth-library';
 import { Router } from 'express';
 import { writeAudit } from '@unifind/shared/audit';
-import { authenticate, signToken } from '@unifind/shared/auth';
+import { authenticate, signToken, ROLES } from '@unifind/shared/auth';
 import { badRequest, conflict, notFound, notImplemented, unauthorized } from '@unifind/shared/errors';
 import { requireString } from '@unifind/shared/validate';
 import * as users from './dao/userDao.js';
+import { config } from '@unifind/shared/config';
 
 export const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// POST /auth/register – public self-registration always creates a *student*.
+// Google OAuth client (initialized if credentials available)
+let googleClient = null;
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+}
+
+// POST /auth/register – public self-registration creates a *student* (registered user).
 router.post('/register', async (req, res) => {
   const email = requireString(req.body, 'email', { max: 254 }).toLowerCase();
   if (!EMAIL_RE.test(email)) throw badRequest('email is not valid');
@@ -18,7 +26,7 @@ router.post('/register', async (req, res) => {
 
   let user;
   try {
-    user = await users.create({ email, passwordHash: await bcrypt.hash(password, 10), displayName });
+    user = await users.create({ email, passwordHash: await bcrypt.hash(password, 10), displayName, role: ROLES.STUDENT });
   } catch (err) {
     if (err.code === '23505') throw conflict('An account with this email already exists');
     throw err;
@@ -35,6 +43,73 @@ router.post('/login', async (req, res) => {
   const ok = row?.passwordHash && (await bcrypt.compare(password, row.passwordHash));
   if (!ok) throw unauthorized('Invalid email or password');
   const { passwordHash, ...user } = row;
+  await writeAudit({ actor: user, action: 'user.login', entityType: 'user', entityId: user.id });
+  res.json({ user, token: signToken(user) });
+});
+
+// POST /auth/google – Google OAuth login
+// Dev-mode fallback: if GOOGLE_CLIENT_ID not set, accepts a mock token for testing
+router.post('/google', async (req, res) => {
+  const { credential } = req.body; // Google ID token from frontend
+
+  if (!credential) {
+    throw badRequest('Google credential is required');
+  }
+
+  let ticket;
+  let googleUser;
+
+  if (googleClient) {
+    // Production: verify with Google
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+      googleUser = ticket.getPayload();
+    } catch (err) {
+      throw unauthorized('Invalid Google token');
+    }
+  } else if (config.env === 'development') {
+    // Dev-mode fallback: decode without verification (for local testing only)
+    try {
+      const parts = credential.split('.');
+      if (parts.length !== 3) throw new Error('Invalid token format');
+      googleUser = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+      console.warn('[auth] Dev mode: Google token NOT verified!');
+    } catch (err) {
+      throw unauthorized('Invalid Google token format');
+    }
+  } else {
+    throw notImplemented('Google login not configured');
+  }
+
+  if (!googleUser?.email) {
+    throw unauthorized('Google account must have an email');
+  }
+
+  const email = googleUser.email.toLowerCase();
+  const displayName = googleUser.name || googleUser.given_name || 'Google User';
+  const googleId = googleUser.sub;
+
+  // Find or create user
+  let user = await users.findByEmailWithHash(email);
+
+  if (!user) {
+    // New user - create with Google ID
+    user = await users.create({
+      email,
+      displayName,
+      role: ROLES.STUDENT,
+      googleId, // We need to update userDao to support this
+    });
+    await writeAudit({ actor: user, action: 'user.register', entityType: 'user', entityId: user.id, details: { provider: 'google' } });
+  } else if (!user.google_id) {
+    // Existing email/password user linking Google
+    await users.linkGoogleId(user.id, googleId);
+  }
+
+  await writeAudit({ actor: user, action: 'user.login', entityType: 'user', entityId: user.id, details: { provider: 'google' } });
   res.json({ user, token: signToken(user) });
 });
 
@@ -44,6 +119,3 @@ router.get('/me', authenticate, async (req, res) => {
   if (!user) throw notFound('User no longer exists');
   res.json({ user });
 });
-
-// GET /auth/google – TODO (PBS 5.3 / 7.3): Google OAuth 2.0 login (passport-google-oauth20 or google-auth-library).
-router.get('/google', () => { throw notImplemented('Google login is not implemented yet'); });

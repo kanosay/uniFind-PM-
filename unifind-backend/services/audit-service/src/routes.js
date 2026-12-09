@@ -5,6 +5,27 @@ import { parsePaging } from '@unifind/shared/validate';
 
 export const router = Router();
 
+/**
+ * Log an audit entry. Called internally by other services.
+ * POST /audit/log
+ * Body: { actorId?, actorRole?, action, entityType, entityId?, details? }
+ */
+router.post('/log', async (req, res) => {
+  const { actorId, actorRole, action, entityType, entityId, details } = req.body;
+
+  if (!action || !entityType) {
+    return res.status(400).json({ error: 'action and entityType are required' });
+  }
+
+  await query(
+    `INSERT INTO audit_log (actor_id, actor_role, action, entity_type, entity_id, details)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [actorId || null, actorRole || null, action, entityType, entityId || null, details || {}]
+  );
+
+  res.status(201).json({ success: true });
+});
+
 // GET /audit/list?action&entityType&actorId&page&pageSize – admin only (entries are written by the other services)
 router.get('/list', authenticate, requireRole(ROLES.ADMIN), async (req, res) => {
   const { page, pageSize, offset } = parsePaging(req.query, { defaultSize: 50, maxSize: 200 });

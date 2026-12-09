@@ -18,6 +18,17 @@ h1{margin:0 0 8px;font-size:34px;font-weight:800;color:#1B2A6B}h2{margin:0 0 12p
 .accent{border-top:3px solid #2F6FED}
 .inp{height:44px;border:1px solid #C9D1E6;border-radius:8px;padding:0 14px;font:15px Inter,Arial,sans-serif;background:#fff;width:100%;color:#1B2440}
 .inp:focus{outline:0;border-color:#2F6FED;box-shadow:0 0 0 3px rgba(47,111,237,.2)}
+
+/* Remove spinner arrows from number inputs */
+.inp[type="number"]::-webkit-inner-spin-button,
+.inp[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.inp[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
 .area{height:100px;padding:10px;resize:vertical}
 .lbl{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}.lbl.first{margin-top:0}
 .tag{display:inline-block;border-radius:20px;padding:4px 11px;font-size:12px;font-weight:600;color:#1B2440}
@@ -51,7 +62,27 @@ h1{margin:0 0 8px;font-size:34px;font-weight:800;color:#1B2A6B}h2{margin:0 0 12p
   .row.between{flex-direction:column;align-items:flex-start;gap:8px}
 }
 
+/* Auth Modal styles */
+.modal-overlay{position:fixed;inset:0;background:rgba(27,36,64,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:1000}
+.modal-card{background:#fff;border-radius:16px;padding:32px;box-shadow:0 20px 40px rgba(27,42,107,.25);position:relative}
+.modal-close{position:absolute;top:12px;right:16px;font-size:28px;line-height:1;background:none;border:none;color:#4A5578;cursor:pointer;padding:4px}
+.modal-close:hover{color:#1B2A6B}
+.auth-tabs{display:flex;gap:8px;margin-bottom:8px}
+.auth-tabs button{flex:1;padding:12px;border:none;background:#F4F6FB;color:#4A5578;font:600 15px Inter,Arial,sans-serif;border-radius:8px;cursor:pointer;transition:all .2s}
+.auth-tabs button.active{background:#2F6FED;color:#fff}
+.auth-tabs button:hover:not(.active){background:#E8EEFC}
+.divider{display:flex;align-items:center;text-align:center;color:#4A5578;font-size:14px}
+.divider::before,.divider::after{content:'';flex:1;border-bottom:1px solid #DDE2F0}
+.divider span{padding:0 16px}
+.alert{background:#FDE8E4;border:1px solid #E8A098;color:#8B2E1F;padding:12px;border-radius:8px;font-size:14px}
+.link-btn{background:none;border:none;color:#2F6FED;font:600 14px Inter,Arial,sans-serif;cursor:pointer;padding:0}
+.link-btn:hover{text-decoration:underline}
+
 /* Career Test styles */
 .test-option{text-align:left;padding:16px 20px;height:auto;border:1px solid #C9D1E6;background:#fff;transition:all .2s}
 .test-option.selected{border:2px solid #2F6FED;background:#E8EEFC}
 .test-option:hover:not(:disabled){background:#F4F6FB}
+
+/* Favorite button saved state */
+.btn.saved{background:#28A745}
+.btn.saved:hover{background:#218838;box-shadow:0 4px 12px rgba(40,167,69,.35)}

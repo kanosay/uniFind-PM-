@@ -27,12 +27,14 @@ export default function Compare() {
         <div className="grid3">
           {slots.map((id, i) => {
             const u = find(id);
+            // Filter out universities already selected in other slots
+            const available = all.filter((x) => String(x.id) === id || !slots.includes(String(x.id)));
             return (
               <section className="card accent" key={i}>
                 <label className="lbl first" htmlFor={`c${i}`}>University {i + 1}</label>
                 <select className="inp" id={`c${i}`} value={id} onChange={(e) => setSlot(i, e.target.value)}>
                   <option value="">Choose a university</option>
-                  {all.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  {available.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
                 <div style={{ marginTop: 14 }}>
                   {u ? rows.map(([label, get]) => (
