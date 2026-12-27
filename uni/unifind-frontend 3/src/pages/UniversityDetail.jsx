@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { getUniversity, getReviews, postReview, averageRating, addFavorite, removeFavorite, checkFavorite } from "../api.js";
-import { useCompare } from "../CompareContext.jsx";
+import CompareButton from "../components/CompareButton.jsx";
+import { groupUnits } from "../lib/unitGroups.js";
 import { useAuth } from "../AuthContext.jsx";
 
 export default function UniversityDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { add } = useCompare();
   const { isAuthenticated, isStudent, login } = useAuth();
   const [uni, setUni] = useState(undefined); // undefined = loading, null = not found
   const [reviews, setReviews] = useState([]);
@@ -36,11 +36,7 @@ export default function UniversityDetail() {
   }, [id, isStudent]);
 
   // Group faculties/units by their type (Faculty, Department, Studio...)
-  const groups = useMemo(() => {
-    const g = {};
-    (uni?.faculties ?? []).forEach((x) => (g[x.unit_type] ??= []).push(x));
-    return Object.entries(g);
-  }, [uni]);
+  const groups = useMemo(() => groupUnits(uni?.faculties ?? []), [uni]);
 
   // Group majors by faculty for display with new attributes
   const majorsByFaculty = useMemo(() => {
@@ -166,9 +162,9 @@ export default function UniversityDetail() {
 
           <section className="card accent">
             <h2>{uni.has_faculties ? "Faculties" : "Departments and programmes"}</h2>
-            {groups.map(([type, items]) => (
-              <div key={type} style={{ marginBottom: 14 }}>
-                <p className="mut" style={{ margin: "8px 0" }}><b>{type} ({items.length})</b></p>
+            {groups.map(([label, items]) => (
+              <div key={label} style={{ marginBottom: 14 }}>
+                <p className="mut" style={{ margin: "8px 0" }}><b>{label} ({items.length})</b></p>
                 <ul className="units">
                   {items.map((x) => (
                     <li key={x.name}>{x.name}{x.abbreviation ? ` (${x.abbreviation})` : ""}{x.city !== "Prague" ? ` – ${x.city}` : ""}</li>
@@ -238,18 +234,7 @@ export default function UniversityDetail() {
             {isFavorite ? '★ Saved' : '☆ Save'}
           </button>
 
-          <Link
-            className="btn btn3 full center"
-            to="/compare"
-            onClick={(e) => {
-              e.preventDefault();
-              add(uni.id);
-              window.location.href = "/compare";
-            }}
-            style={{ marginTop: 12 }}
-          >
-            Add to compare
-          </Link>
+          <CompareButton uniId={uni.id} style={{ marginTop: 12 }} />
         </aside>
       </main>
     </>
