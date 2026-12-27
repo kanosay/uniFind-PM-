@@ -35,15 +35,15 @@ test('art history department stays in arts/humanities', () => {
 
 test('degree ladder respects PhD accreditation', () => {
   assert.deepEqual(degreesFor('Pan-European University', false), ['Bachelor', 'Master']);
-  assert.deepEqual(degreesFor('Charles University', true), ['Master', 'PhD']);
+  assert.deepEqual(degreesFor('Charles University', true), ['Master', 'Doctoral']);
   assert.equal(PHD_UNIVERSITIES.size, 11);
 });
 
 test('every generated row has valid, rule-consistent values', () => {
   universities.forEach((u, i) => {
     for (const r of rowsFor(u, i)) {
-      assert.ok(['Bachelor', 'Master', 'PhD'].includes(r.degree_level), r.name);
-      if (r.degree_level === 'PhD') assert.ok(PHD_UNIVERSITIES.has(u.name), `${u.name} has PhD`);
+      assert.ok(['Bachelor', 'Master', 'Doctoral'].includes(r.degree_level), r.name);
+      if (r.degree_level === 'Doctoral') assert.ok(PHD_UNIVERSITIES.has(u.name), `${u.name} has PhD`);
       assert.ok(['Czech', 'English'].includes(r.language));
       assert.ok(MODES.has(r.study_mode), r.study_mode);
       assert.ok(FIELDS.has(r.field_of_study), r.field_of_study);
@@ -60,7 +60,7 @@ test('every generated row has valid, rule-consistent values', () => {
 
 test('every accredited university gets at least one PhD row', () => {
   universities.forEach((u, i) => {
-    if (PHD_UNIVERSITIES.has(u.name)) assert.ok(rowsFor(u, i).some((r) => r.degree_level === 'PhD'), u.name);
+    if (PHD_UNIVERSITIES.has(u.name)) assert.ok(rowsFor(u, i).some((r) => r.degree_level === 'Doctoral'), u.name);
   });
 });
 

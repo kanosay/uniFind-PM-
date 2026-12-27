@@ -1,3 +1,4 @@
+// DB stores the doctoral level as 'Doctoral' (CHECK constraint in 001_init.sql); the API shows it as 'PhD'.
 // Deterministic enrichment rules for the seed (no randomness, no DB access).
 // Programs are derived from faculty names; degree, language, fee and study mode follow fixed rules.
 
@@ -120,7 +121,7 @@ export function fieldFor(text) {
 export function degreesFor(uniName, longCycle) {
   if (BACHELOR_ONLY.has(uniName)) return ['Bachelor'];
   const base = longCycle ? ['Master'] : ['Bachelor', 'Master'];
-  return PHD_UNIVERSITIES.has(uniName) ? [...base, 'PhD'] : base;
+  return PHD_UNIVERSITIES.has(uniName) ? [...base, 'Doctoral'] : base;
 }
 
 const isPublic = (type) => type === 'Public' || type === 'State';
@@ -178,7 +179,7 @@ export function buildProgramRows(uni, faculties) {
       for (const degree of degrees) {
         for (const language of languagesFor(uni, prog)) {
           const longMaster = prog.longCycle && degree === 'Master';
-          const suffix = [degree === 'Bachelor' || longMaster ? null : degree,
+          const suffix = [degree === 'Bachelor' || longMaster ? null : degree === 'Doctoral' ? 'PhD' : degree,
             language === 'English' && !ENGLISH_ONLY.has(uni.name) ? 'English' : null].filter(Boolean);
           rows.push({
             university_id: uni.id, faculty_id: f.id,
