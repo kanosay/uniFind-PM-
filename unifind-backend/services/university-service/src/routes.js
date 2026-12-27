@@ -60,12 +60,6 @@ router.get('/compare', async (req, res) => {
   res.json({ items });
 });
 
-// GET /university/:id
-router.get('/:id', async (req, res) => {
-  const university = await dao.getById(parseId(req.params.id));
-  if (!university) throw notFound('University not found');
-  res.json(university);
-});
 
 // ───────────── Favorites (require authentication) ─────────────
 
@@ -97,4 +91,12 @@ router.get('/favorites/:universityId/check', authenticate, async (req, res) => {
   const universityId = parseId(req.params.universityId);
   const isFav = await favDao.isFavorite(req.user.id, universityId);
   res.json({ isFavorite: isFav });
+});
+
+// Registered last: a bare /:id would otherwise swallow /favorites (GET /favorites returned 400).
+// GET /university/:id
+router.get('/:id', async (req, res) => {
+  const university = await dao.getById(parseId(req.params.id));
+  if (!university) throw notFound('University not found');
+  res.json(university);
 });

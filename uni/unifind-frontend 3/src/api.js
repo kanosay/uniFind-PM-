@@ -175,9 +175,9 @@ export const checkFavorite = async (universityId) => {
 /**
  * Get all favorite universities for current user
  */
-export const getFavorites = async () => {
-  const res = await fetch(`${API_BASE}/university/favorites`, {
-    headers: getAuthHeaders()
+export const getFavorites = async ({ signal } = {}) => {
+  const res = await fetch(`${API_BASE}/university/favorites?pageSize=50`, {
+    headers: getAuthHeaders(), signal
   });
   if (res.status === 401) throw new Error('UNAUTHORIZED');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

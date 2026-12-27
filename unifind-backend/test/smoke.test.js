@@ -183,3 +183,18 @@ test('detail majors use PhD and expose field of study and study mode', async () 
   assert.ok(!majors.some((m) => m.degreeLevel === 'Doctoral'));
   assert.ok(majors.every((m) => m.fieldOfStudy && m.studyMode));
 });
+
+test('favorites flow: add, list, check, remove', async () => {
+  const e = `fav${Date.now()}@example.com`;
+  const { body } = await call('/api/auth/register', { method: 'POST', body: { email: e, password: 'password123', displayName: 'F' } });
+  const t = body.token;
+  assert.equal((await call('/api/university/favorites')).status, 401);
+  assert.equal((await call('/api/university/favorites', { method: 'POST', token: t, body: { universityId: 1 } })).status, 201);
+  const list = await call('/api/university/favorites?pageSize=50', { token: t });
+  assert.equal(list.body.total, 1);
+  assert.equal(list.body.items[0].id, 1);
+  assert.ok(list.body.items[0].name);
+  assert.equal((await call('/api/university/favorites/1/check', { token: t })).body.isFavorite, true);
+  assert.equal((await call('/api/university/favorites/1', { method: 'DELETE', token: t })).status, 204);
+  assert.equal((await call('/api/university/favorites', { token: t })).body.total, 0);
+});

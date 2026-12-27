@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { getUniversity, getReviews, postReview, averageRating, addFavorite, removeFavorite, checkFavorite } from "../api.js";
+import { getUniversity, getReviews, postReview, averageRating } from "../api.js";
 import CompareButton from "../components/CompareButton.jsx";
 import { groupUnits } from "../lib/unitGroups.js";
 import { useAuth } from "../AuthContext.jsx";
+import { useSaved } from "../SavedContext.jsx";
 
 export default function UniversityDetail() {
   const { id } = useParams();
@@ -13,7 +14,8 @@ export default function UniversityDetail() {
   const [reviews, setReviews] = useState([]);
   const [form, setForm] = useState({ rating: 5, text: "" });
   const [msg, setMsg] = useState("");
-  const [isFavorite, setIsFavorite] = useState(false);
+  const { isSaved, toggle } = useSaved();
+  const isFavorite = uni ? isSaved(uni.id) : false;
   const [favLoading, setFavLoading] = useState(false);
 
   useEffect(() => {
@@ -22,15 +24,6 @@ export default function UniversityDetail() {
       if (u) {
         const reviewsData = await getReviews(u.id);
         setReviews(reviewsData);
-        // Check favorite status if authenticated
-        if (isStudent) {
-          try {
-            const { isFavorite: fav } = await checkFavorite(u.id);
-            setIsFavorite(fav);
-          } catch (err) {
-            console.warn('Failed to check favorite status:', err);
-          }
-        }
       }
     });
   }, [id, isStudent]);
@@ -85,15 +78,8 @@ export default function UniversityDetail() {
     }
     setFavLoading(true);
     try {
-      if (isFavorite) {
-        await removeFavorite(uni.id);
-        setIsFavorite(false);
-        setMsg("Removed from saved universities.");
-      } else {
-        await addFavorite(uni.id);
-        setIsFavorite(true);
-        setMsg("Saved to your universities!");
-      }
+      const saved = await toggle(uni.id);
+      setMsg(saved ? "Saved to your universities!" : "Removed from saved universities.");
     } catch (err) {
       if (err.message === 'UNAUTHORIZED') {
         setMsg("Please log in to save universities.");
