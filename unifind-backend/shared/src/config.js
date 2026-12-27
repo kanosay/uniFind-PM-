@@ -20,7 +20,7 @@ export const config = {
   databaseSsl: process.env.DATABASE_SSL === 'true',
   jwtSecret: process.env.JWT_SECRET || DEV_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()).filter(Boolean),
   ports: {
     gateway: num(process.env.PORT || process.env.GATEWAY_PORT, 3000),
     auth: num(process.env.AUTH_PORT, 3001),
@@ -41,3 +41,15 @@ export const serviceUrls = {
   blog: process.env.BLOG_URL || `http://localhost:${config.ports.blog}`,
   audit: process.env.AUDIT_URL || `http://localhost:${config.ports.audit}`,
 };
+
+const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+/** CORS check: no Origin header (curl, server-to-server) or a listed origin; any localhost port in development. */
+export function isAllowedOrigin(origin, { allowList = config.corsOrigins, env = config.env } = {}) {
+  if (!origin) return true;
+  if (allowList.includes(origin)) return true;
+  return env === 'development' && LOCAL_DEV_ORIGIN.test(origin);
+}
+
+/** Options object for the `cors` middleware. */
+export const corsOptions = { origin: (origin, cb) => cb(null, isAllowedOrigin(origin)) };

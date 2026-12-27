@@ -9,6 +9,7 @@ const call = async (path, { method = 'GET', body, token } = {}) => {
     method,
     headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
@@ -77,9 +78,35 @@ test('rating + review flow (one review per user)', async () => {
   assert.ok(after.body.reviewCount >= 1);
 });
 
-test('audit list is admin-only; stubs return 501', async () => {
+test('audit list is admin-only; blog is a stub; career test serves 15 questions', async () => {
   assert.equal((await call('/api/audit/list')).status, 401);
   assert.equal((await call('/api/audit/list', { token })).status, 403);
   assert.equal((await call('/api/blog/list')).status, 501);
-  assert.equal((await call('/api/test/questions')).status, 501);
+  assert.equal((await call('/api/test/questions')).body.questions.length, 15);
+});
+
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const mockGoogle = (claims) => `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url(claims)}.sig`;
+
+test('google login for an existing password user does not leak the hash', async () => {
+  const e = `g${Date.now()}@example.com`;
+  await call('/api/auth/register', { method: 'POST', body: { email: e, password: 'password123', displayName: 'G' } });
+  const r = await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `g-${Date.now()}`, email: e, name: 'G' }) } });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.token);
+  assert.equal(r.body.user.passwordHash, undefined);
+  assert.equal(r.body.user.email, e);
+});
+
+test('google-only account gets a clear message on password login', async () => {
+  const e = `go${Date.now()}@example.com`;
+  await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `go-${Date.now()}`, email: e, name: 'Go' }) } });
+  const r = await call('/api/auth/login', { method: 'POST', body: { email: e, password: 'whatever1' } });
+  assert.equal(r.status, 401);
+  assert.match(r.body.error.message, /Google/);
+});
+
+test('CORS allows a dev localhost port', async () => {
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: 'http://localhost:5174' }, signal: AbortSignal.timeout(5000) });
+  assert.equal(res.headers.get('access-control-allow-origin'), 'http://localhost:5174');
 });

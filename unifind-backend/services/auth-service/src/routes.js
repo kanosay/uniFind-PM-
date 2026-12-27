@@ -40,7 +40,8 @@ router.post('/login', async (req, res) => {
   const email = requireString(req.body, 'email', { max: 254 }).toLowerCase();
   const password = requireString(req.body, 'password', { max: 128 });
   const row = await users.findByEmailWithHash(email);
-  const ok = row?.passwordHash && (await bcrypt.compare(password, row.passwordHash));
+  if (row && !row.passwordHash) throw unauthorized('This account uses Google sign-in. Use "Continue with Google".');
+  const ok = row && (await bcrypt.compare(password, row.passwordHash));
   if (!ok) throw unauthorized('Invalid email or password');
   const { passwordHash, ...user } = row;
   await writeAudit({ actor: user, action: 'user.login', entityType: 'user', entityId: user.id });
@@ -92,21 +93,16 @@ router.post('/google', async (req, res) => {
   const displayName = googleUser.name || googleUser.given_name || 'Google User';
   const googleId = googleUser.sub;
 
-  // Find or create user
-  let user = await users.findByEmailWithHash(email);
-
-  if (!user) {
-    // New user - create with Google ID
-    user = await users.create({
-      email,
-      displayName,
-      role: ROLES.STUDENT,
-      googleId, // We need to update userDao to support this
-    });
+  // Find or create user. Only the public projection (findById / create) is ever returned to the client.
+  const existing = await users.findByEmailWithHash(email);
+  let user;
+  if (!existing) {
+    user = await users.create({ email, passwordHash: null, displayName, role: ROLES.STUDENT, googleId });
     await writeAudit({ actor: user, action: 'user.register', entityType: 'user', entityId: user.id, details: { provider: 'google' } });
-  } else if (!user.google_id) {
-    // Existing email/password user linking Google
-    await users.linkGoogleId(user.id, googleId);
+  } else {
+    if (existing.googleId && existing.googleId !== googleId) throw conflict('This email is linked to a different Google account');
+    if (!existing.googleId) await users.linkGoogleId(existing.id, googleId);
+    user = await users.findById(existing.id);
   }
 
   await writeAudit({ actor: user, action: 'user.login', entityType: 'user', entityId: user.id, details: { provider: 'google' } });
