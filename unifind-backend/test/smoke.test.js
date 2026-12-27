@@ -110,3 +110,49 @@ test('CORS allows a dev localhost port', async () => {
   const res = await fetch(`${BASE}/api/health`, { headers: { Origin: 'http://localhost:5174' }, signal: AbortSignal.timeout(5000) });
   assert.equal(res.headers.get('access-control-allow-origin'), 'http://localhost:5174');
 });
+
+const ids = (r) => r.body.items.map((u) => u.id).sort((a, b) => a - b);
+
+test('list without paging params returns all 26 universities', async () => {
+  const r = await call('/api/university/list');
+  assert.equal(r.body.total, 26);
+  assert.equal(r.body.items.length, 26);
+});
+
+test('q also matches faculty and major names', async () => {
+  const pharm = await call('/api/university/list?q=Faculty%20of%20Pharmacy');
+  assert.ok(pharm.body.items.some((u) => u.name === 'Charles University'));
+  assert.ok((await call('/api/university/list?q=Informatics')).body.total >= 1);
+});
+
+test('degree PhD and Doctoral are aliases', async () => {
+  const phd = await call('/api/university/list?degree=PhD');
+  const doc = await call('/api/university/list?degree=Doctoral');
+  assert.ok(phd.body.total > 0);
+  assert.deepEqual(ids(phd), ids(doc));
+  assert.ok(!phd.body.items.some((u) => u.name === 'Pan-European University'));
+});
+
+test('minRating is reflected in total', async () => {
+  const r = await call('/api/university/list?minRating=4&pageSize=100');
+  assert.equal(r.body.total, r.body.items.length);
+  assert.ok(r.body.items.every((u) => u.averageRating >= 4));
+});
+
+test('sort directions: units vs units_desc, rating vs rating_desc', async () => {
+  const most = (await call('/api/university/list?sort=units')).body.items;
+  const fewest = (await call('/api/university/list?sort=units_desc')).body.items;
+  assert.ok(most[0].unitCount >= most.at(-1).unitCount);
+  assert.ok(fewest[0].unitCount <= fewest.at(-1).unitCount);
+  const low = (await call('/api/university/list?sort=rating_desc')).body.items.filter((u) => u.averageRating != null);
+  assert.ok(low.length === 0 || low[0].averageRating <= low.at(-1).averageRating);
+});
+
+test('combined filters', async () => {
+  const med = await call('/api/university/list?language=English&fieldOfStudy=Medicine%20%26%20Health&maxFee=16000&degree=Master');
+  assert.ok(med.body.items.some((u) => u.name === 'Charles University'));
+  const free = await call('/api/university/list?language=Czech&type=Public&maxFee=0');
+  assert.equal(free.body.total, 8);
+  const none = await call('/api/university/list?language=English&maxFee=100');
+  assert.equal(none.body.total, 0);
+});

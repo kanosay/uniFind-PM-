@@ -1,97 +1,74 @@
 import { query } from '@unifind/shared/db';
 import { escapeLike } from '@unifind/shared/validate';
 
+// Aggregates joined once per query instead of correlated subqueries per row.
+const AGG_JOINS = `
+  LEFT JOIN (SELECT university_id, COUNT(*)::int AS n FROM faculty GROUP BY university_id) fc ON fc.university_id = u.id
+  LEFT JOIN (SELECT university_id, COUNT(*)::int AS n, MIN(tuition_fee_eur) AS min_fee FROM major GROUP BY university_id) mc ON mc.university_id = u.id
+  LEFT JOIN (SELECT university_id, MIN(rank_position) AS best FROM ranking_entry GROUP BY university_id) rk ON rk.university_id = u.id
+  LEFT JOIN (SELECT university_id, ROUND(AVG(rating), 2)::float AS avg, COUNT(*)::int AS n FROM review GROUP BY university_id) rs ON rs.university_id = u.id`;
+const AGG_COLS = `COALESCE(fc.n, 0) AS "unitCount", COALESCE(mc.n, 0) AS "majorCount", mc.min_fee AS "minTuitionFee",
+  rk.best AS "bestGlobalRank", rs.avg AS "averageRating", COALESCE(rs.n, 0) AS "reviewCount"`;
+
+const SORTS = {
+  name: 'u.name ASC', name_asc: 'u.name ASC', name_desc: 'u.name DESC',
+  units: '"unitCount" DESC', units_desc: '"unitCount" ASC',
+  rating: '"averageRating" DESC NULLS LAST', rating_desc: '"averageRating" ASC NULLS LAST',
+  ranking: '"bestGlobalRank" ASC NULLS LAST', fee_asc: '"minTuitionFee" ASC NULLS LAST',
+};
+export const isValidSort = (s) => Object.hasOwn(SORTS, s);
+
+// The DB stores 'Doctoral' (schema CHECK); the UI calls it 'PhD'.
+const degreeValues = (d) => (['phd', 'doctoral'].includes(d.toLowerCase()) ? ['doctoral'] : [d.toLowerCase()]);
+
 /**
- * Filtered, sorted, paginated list. Filters: q, type, category, city, major, language, degree, studyMode, maxFee, minRating, entranceExam, fieldOfStudy.
- * Sorting: name_asc, name_desc, units, units_desc, rating, rating_desc, ranking, fee_asc.
+ * Filtered, sorted, paginated list. Filters: q (university, faculty or major name), type, category, city, major,
+ * language, degree, studyMode, maxFee, minRating, entranceExam, fieldOfStudy. Major filters must all hold for the same major.
  */
 export async function list({ q, type, category, city, major, language, degree, studyMode, maxFee, minRating, entranceExam, fieldOfStudy, sort = 'name', order, limit, offset }) {
   const params = [];
   const p = (v) => (params.push(v), `$${params.length}`);
   const where = [];
 
-  if (q) where.push(`(u.name ILIKE ${p(`%${escapeLike(q)}%`)} OR u.abbreviation ILIKE $${params.length})`);
+  if (q) {
+    const like = p(`%${escapeLike(q)}%`);
+    where.push(`(u.name ILIKE ${like} OR u.abbreviation ILIKE ${like}
+      OR EXISTS (SELECT 1 FROM faculty f WHERE f.university_id = u.id AND (f.name ILIKE ${like} OR f.abbreviation ILIKE ${like}))
+      OR EXISTS (SELECT 1 FROM major m WHERE m.university_id = u.id AND m.name ILIKE ${like}))`);
+  }
   if (type) where.push(`lower(u.type) = lower(${p(type)})`);
   if (category) where.push(`lower(u.category) = lower(${p(category)})`);
   if (city) where.push(`EXISTS (SELECT 1 FROM faculty f WHERE f.university_id = u.id AND f.city ILIKE ${p(`%${escapeLike(city)}%`)})`);
+  if (minRating !== undefined) where.push(`rs.avg >= ${p(minRating)}`);
 
   const majorConds = [];
   if (major) majorConds.push(`m.name ILIKE ${p(`%${escapeLike(major)}%`)}`);
   if (language) majorConds.push(`lower(m.language) = lower(${p(language)})`);
-  if (degree) majorConds.push(`lower(m.degree_level) = lower(${p(degree)})`);
+  if (degree) majorConds.push(`lower(m.degree_level) = ANY(${p(degreeValues(degree))})`);
   if (studyMode) majorConds.push(`lower(m.study_mode) = lower(${p(studyMode)})`);
   if (entranceExam) majorConds.push(`lower(m.entrance_exam) = lower(${p(entranceExam)})`);
   if (fieldOfStudy) majorConds.push(`lower(m.field_of_study) = lower(${p(fieldOfStudy)})`);
   if (maxFee !== undefined) majorConds.push(`m.tuition_fee_eur <= ${p(maxFee)}`);
   if (majorConds.length) where.push(`EXISTS (SELECT 1 FROM major m WHERE m.university_id = u.id AND ${majorConds.join(' AND ')})`);
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-
-  // CTE for base university data + min tuition fee
-  const baseCte = `
-    WITH uni_base AS (
-      SELECT u.*,
-             (SELECT COUNT(*)::int FROM faculty f WHERE f.university_id = u.id) AS "unitCount",
-             (SELECT COUNT(*)::int FROM major m WHERE m.university_id = u.id)   AS "majorCount",
-             (SELECT MIN(m.tuition_fee_eur) FROM major m WHERE m.university_id = u.id AND m.tuition_fee_eur IS NOT NULL) AS "minTuitionFee",
-             (SELECT MIN(e.rank_position) FROM ranking_entry e WHERE e.university_id = u.id) AS "bestGlobalRank"
-      FROM university u
-      ${whereSql}
-    ),
-    review_stats AS (
-      SELECT r.university_id,
-             ROUND(AVG(r.rating), 2)::float AS "averageRating",
-             COUNT(r.id)::int AS "reviewCount"
-      FROM review r
-      GROUP BY r.university_id
-    )`;
-
-  // Total count (before minRating filter)
-  const { rows: totalRows } = await query(
-    `${baseCte} SELECT COUNT(*)::int AS n FROM uni_base`,
-    params,
-  );
-  const total = totalRows[0].n;
-
-  const sortKey = sort === 'fee_asc' ? 'fee_asc' : sort;
-  const defaultDir = sort === 'name' || sort === 'name_asc' || sort === 'ranking' ? 'ASC' : 'DESC';
-  const dir = order ? (order.toLowerCase() === 'desc' ? 'DESC' : 'ASC') : defaultDir;
-  const orderBy = sortKey === 'name_desc' ? 'ub.name DESC' :
-                  sortKey === 'fee_asc' ? 'ub."minTuitionFee" ASC NULLS LAST' :
-                  sortKey === 'name' ? `ub.name ${dir}` :
-                  sortKey === 'name_asc' ? 'ub.name ASC' :
-                  sortKey === 'units' ? 'ub."unitCount" DESC' :
-                  sortKey === 'units_desc' ? 'ub."unitCount" DESC' :
-                  sortKey === 'rating' ? 'rs."averageRating" DESC' :
-                  sortKey === 'rating_desc' ? 'rs."averageRating" DESC' :
-                  sortKey === 'ranking' ? 'ub."bestGlobalRank" ASC NULLS LAST' :
-                  `ub.name ${dir}`;
-
-  // Build WHERE clause for minRating filter (applied to review_stats)
-  let whereMinRating = '';
-  if (minRating !== undefined) {
-    whereMinRating = `AND rs."averageRating" >= ${p(minRating)}`;
-  }
-
+  const orderBy = sort === 'name' && order?.toLowerCase() === 'desc' ? SORTS.name_desc : SORTS[sort] ?? SORTS.name;
   const { rows } = await query(
-    `${baseCte}
-     SELECT ub.*,
-            COALESCE(rs."averageRating", NULL) AS "averageRating",
-            COALESCE(rs."reviewCount", 0) AS "reviewCount"
-     FROM uni_base ub
-     LEFT JOIN review_stats rs ON rs.university_id = ub.id
-     WHERE 1=1 ${whereMinRating}
-     ORDER BY ${orderBy}, ub.name ASC
-     LIMIT ${p(limit)} OFFSET ${p(offset)}`,
+    `SELECT u.*, ${AGG_COLS}, COUNT(*) OVER()::int AS "__total"
+       FROM university u ${AGG_JOINS}
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY ${orderBy}, u.name ASC
+      LIMIT ${p(limit)} OFFSET ${p(offset)}`,
     params,
   );
-  return { items: rows, total };
+  // COUNT(*) OVER() is absent when the page is empty; fall back to a count query only then.
+  let total = rows[0]?.__total;
+  if (total === undefined) {
+    total = offset === 0 ? 0 : (await query(
+      `SELECT COUNT(*)::int AS n FROM university u ${AGG_JOINS} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`,
+      params.slice(0, -2))).rows[0].n;
+  }
+  return { items: rows.map(({ __total, ...u }) => u), total };
 }
-
-export const isValidSort = (s) => {
-  const valid = ['name', 'name_asc', 'name_desc', 'units', 'units_desc', 'rating', 'rating_desc', 'ranking', 'fee_asc'];
-  return valid.includes(s);
-};
 
 export async function getById(id) {
   const { rows } = await query(
@@ -117,8 +94,8 @@ export async function getById(id) {
       `SELECT id, name, abbreviation, city, unit_type AS "unitType"
          FROM faculty WHERE university_id = $1 ORDER BY unit_type <> 'Faculty', name`, [id]),
     query(
-      `SELECT id, name, degree_level AS "degreeLevel", language, study_mode AS "studyMode",
-              tuition_fee_eur AS "tuitionFeeEur", entrance_exam AS "entranceExam", faculty_id AS "facultyId"
+      `SELECT id, name, CASE degree_level WHEN 'Doctoral' THEN 'PhD' ELSE degree_level END AS "degreeLevel", language, study_mode AS "studyMode",
+              tuition_fee_eur AS "tuitionFeeEur", entrance_exam AS "entranceExam", field_of_study AS "fieldOfStudy", faculty_id AS "facultyId"
          FROM major WHERE university_id = $1 ORDER BY name`, [id]),
   ]);
   return { ...rows[0], faculties: faculties.rows, majors: majors.rows };
