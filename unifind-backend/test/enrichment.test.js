@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import {
-  PHD_UNIVERSITIES, UNIVERSITY_PROFILES, buildProgramRows, degreesFor,
+  FEE_SOURCES, PHD_UNIVERSITIES, feeFor, UNIVERSITY_PROFILES, buildProgramRows, degreesFor,
   normalizeStudyMode, programsForFaculty,
 } from '../db/enrichment.js';
 
@@ -50,10 +50,8 @@ test('every generated row has valid, rule-consistent values', () => {
       assert.ok(Array.isArray(r.tags) && r.tags.length > 0);
       const isPublic = u.type === 'Public' || u.type === 'State';
       if (isPublic && r.language === 'Czech') assert.equal(r.tuition_fee_eur, 0, r.name);
-      if (isPublic && r.language === 'English' && r.field_of_study === 'Medicine & Health' && /Medicine|Dentistry/.test(r.name)) {
-        assert.ok(r.tuition_fee_eur >= 14000 && r.tuition_fee_eur <= 16000, `${r.name} ${r.tuition_fee_eur}`);
-      }
-      if (u.type === 'Private') assert.ok(r.tuition_fee_eur >= 2000 && r.tuition_fee_eur <= 11000, `${r.name} ${r.tuition_fee_eur}`);
+      assert.ok(r.tuition_fee_eur >= 0 && r.tuition_fee_eur <= 25000, `${r.name} ${r.tuition_fee_eur}`);
+      if (!isPublic) assert.ok(r.tuition_fee_eur > 0, `${u.name} ${r.name} private programs are never free`);
     }
   });
 });
@@ -112,4 +110,27 @@ test('profiles exist for all 26 universities', () => {
     assert.ok(p.note && p.district);
     assert.match(p.website, /^https:\/\//);
   }
+});
+
+test('fees follow published 2025/26 figures per university', () => {
+  const fee = (uniName, uniType, o) => feeFor({ uniName, uniType, language: 'English', field: 'Economics & Business', faculty: '', degree: 'Bachelor', name: '', ...o });
+  assert.equal(fee('Charles University', 'Public', { field: 'Medicine & Health', faculty: 'First Faculty of Medicine', name: 'General Medicine', degree: 'Master' }), 24250);
+  assert.equal(fee('Charles University', 'Public', { field: 'Medicine & Health', faculty: 'Third Faculty of Medicine', name: 'General Medicine', degree: 'Master' }), 17140);
+  assert.equal(fee('Czech Technical University in Prague', 'Public', { faculty: 'Faculty of Electrical Engineering' }), 4490);
+  assert.equal(fee('Czech Technical University in Prague', 'Public', { faculty: 'Faculty of Electrical Engineering', degree: 'Master' }), 5390);
+  assert.equal(fee('Prague University of Economics and Business', 'Public', {}), 5000);
+  assert.equal(fee('University of Chemistry and Technology, Prague', 'Public', { faculty: 'Faculty of Chemical Technology' }), 3170);
+  assert.equal(fee('Academy of Arts, Architecture and Design in Prague', 'Public', { degree: 'Master' }), 7300);
+  assert.equal(fee('Metropolitan University Prague', 'Private', {}), 3540);
+  assert.equal(fee('Metropolitan University Prague', 'Private', { language: 'Czech' }), 2710);
+  assert.equal(fee('Anglo-American University', 'Private', {}), 9170);
+  assert.equal(fee('University of New York in Prague', 'Private', {}), 10040);
+  assert.equal(fee('Architectural Institute in Prague', 'Private', {}), 8600);
+  assert.equal(fee('Czech Technical University in Prague', 'Public', { language: 'Czech' }), 0);
+});
+
+test('every university has a fee source: official or estimate', () => {
+  for (const u of universities) assert.ok(['official', 'estimate'].includes(FEE_SOURCES[u.name]), u.name);
+  assert.equal(FEE_SOURCES['Prague University of Economics and Business'], 'official');
+  assert.equal(FEE_SOURCES['Pan-European University'], 'estimate');
 });

@@ -131,24 +131,76 @@ export function languagesFor(uni, program) {
   return program.english ? ['Czech', 'English'] : ['Czech'];
 }
 
-// EUR per year, 2025/26 representative values inside published ranges.
+// Field-based fallbacks (EUR/yr) for schools that publish no usable 2025/26 price list.
 const PUBLIC_EN = { [MH]: 14000, [IT]: 5000, [ET]: 5000, [EB]: 5500, [NS]: 4500, [AE]: 4000, [AD]: 5000, [SH]: 4000, [LP]: 4000 };
 const PRIVATE_CZ = { [IT]: 3200, [EB]: 2600, [ET]: 3000, [MH]: 3000, [AD]: 3800, [LP]: 2800, [SH]: 2400, [NS]: 2800, [AE]: 2800 };
 const PRIVATE_EN = { [IT]: 7500, [EB]: 7000, [ET]: 7000, [MH]: 6000, [AD]: 8000, [LP]: 6500, [SH]: 6000, [NS]: 6500, [AE]: 6500 };
 
-export function feeFor({ uniType, uniName, language, field, name = '' }) {
+/**
+ * Published tuition, EUR per academic year (CZK prices converted at ~24.5 CZK/EUR), researched 2026-12.
+ * src: 'official' = taken from the school's own fee page/decree; 'estimate' = no usable 2025/26 figure found.
+ * english / czech: a number, or { Bachelor, Master, Doctoral }. byFaculty: [regex on faculty name, value] overrides.
+ * Czech-taught study at public universities is free by law and never looked up here.
+ */
+const FEES = {
+  'Charles University': { src: 'official', english: 4500, byFaculty: [
+    [/^First Faculty of Medicine/, 24250], // en.lf1.cuni.cz, 2025/26
+    [/^(Second|Third) Faculty of Medicine/, 17140], // CZK 420,000
+    [/^Faculty of Medicine in Pilsen/, 15820],
+    [/^Faculty of Medicine in Hradec Králové/, 16230],
+    [/^Faculty of Science$/, 2450], // CZK 60,000
+  ], note: 'English-taught medicine and science fees are official; other English programmes are estimated.' },
+  'Czech Technical University in Prague': { src: 'official', english: { Bachelor: 4490, Master: 5390, Doctoral: 5390 }, // CZK 110,000 / 132,000
+    byFaculty: [[/Information Technology/, 5220]] }, // CZK 128,000
+  'Prague University of Economics and Business': { src: 'official', english: 5000 },
+  'Czech University of Life Sciences Prague': { src: 'estimate', english: 3000, byFaculty: [
+    [/Environmental Sciences/, 1530], // CZK 37,500 (non-EU)
+    [/Tropical/, 2450], // CZK 60,000
+  ] },
+  'University of Chemistry and Technology, Prague': { src: 'official', english: 3170 }, // CZK 79,200
+  'Academy of Performing Arts in Prague': { src: 'estimate', english: 8000, byFaculty: [[/Film/, 20000]], // FAMU MA CZK 490,000
+    note: 'FAMU English master fees are official; other English programmes are estimated.' },
+  'Academy of Fine Arts in Prague': { src: 'official', english: 5000 },
+  'Academy of Arts, Architecture and Design in Prague': { src: 'official', english: 7300 }, // CZK 89,000 per semester
+  'Police Academy of the Czech Republic in Prague': { src: 'official' }, // Czech-taught only, free
+  'University of Finance and Administration': { src: 'official', czech: 2860, english: 3840 }, // CZK 35,000 / 47,000 per semester
+  'Metropolitan University Prague': { src: 'official', czech: 2710, english: 3540 }, // CZK 65,000 / 85,000
+  'CEVRO University': { src: 'estimate', czech: 4560, english: 4560 }, // CZK 55,900 per semester (2026/27 list)
+  'AMBIS University': { src: 'estimate', czech: 2330 }, // ~CZK 28,500 per semester
+  'Anglo-American University': { src: 'official', english: 9170 }, // EUR 4,585 per semester (EU/EFTA)
+  'University of New York in Prague': { src: 'official', english: 10040 }, // CZK 252,300 (EU/EFTA)
+  'University of Economics and Management': { src: 'estimate', czech: 2450 }, // ~CZK 60,000 (2024)
+  'United University (Prague)': { src: 'estimate', czech: 1920 },
+  'Architectural Institute in Prague': { src: 'official', english: 8600 }, // EUR 4,300 per term
+  'Unicorn University': { src: 'estimate', czech: 3060, english: 3880 }, // CZK 75,000 / 95,000 (2024/25)
+  'NEWTON University': { src: 'official', czech: 5630, english: 5630 }, // CZK 69,000 per semester (EU)
+};
+
+export function feeNote(uniName) {
+  const f = FEES[uniName];
+  const base = f?.src === 'official'
+    ? 'Tuition: published 2025/26 rates (CZK converted at about 24.5 CZK/EUR).'
+    : 'Tuition: estimated, no published 2025/26 price list was found.';
+  return f?.note ? `${base} ${f.note}` : base;
+}
+
+const pick = (v, degree) => (typeof v === 'number' ? v : v?.[degree] ?? v?.Master ?? v?.Bachelor);
+
+export function feeFor({ uniType, uniName, language, field, name = '', faculty = '', degree = 'Bachelor' }) {
+  const f = FEES[uniName] ?? {};
+  if (language === 'Czech' && !ENGLISH_ONLY.has(uniName)) {
+    if (isPublic(uniType)) return 0;
+    return pick(f.czech, degree) ?? PRIVATE_CZ[field] ?? 2800;
+  }
+  const hit = f.byFaculty?.find(([re]) => re.test(faculty));
+  const published = pick(hit?.[1], degree) ?? pick(f.english, degree);
+  if (published !== undefined) return published;
   if (isPublic(uniType)) {
-    if (language === 'Czech') return 0;
     if (/General Medicine/.test(name)) return 15500;
     if (/Dentistry/.test(name)) return 16000;
     return PUBLIC_EN[field] ?? 4000;
   }
-  if (language === 'English') {
-    if (uniName === 'Anglo-American University') return 11000;
-    if (uniName === 'University of New York in Prague') return 10500;
-    return PRIVATE_EN[field] ?? 6500;
-  }
-  return PRIVATE_CZ[field] ?? 2800;
+  return PRIVATE_EN[field] ?? 6500;
 }
 
 // Every program runs full-time; private schools (and public business/law masters) add a combined form,
@@ -190,7 +242,7 @@ export function buildProgramRows(uni, faculties) {
               university_id: uni.id, faculty_id: f.id,
               name: suffix.length ? `${prog.name} (${suffix.join(', ')})` : prog.name,
               degree_level: degree, language, study_mode: studyMode,
-              tuition_fee_eur: feeFor({ uniType: uni.type, uniName: uni.name, language, field: prog.field, name: prog.name }),
+              tuition_fee_eur: feeFor({ uniType: uni.type, uniName: uni.name, language, field: prog.field, name: prog.name, faculty: f.name, degree }),
               field_of_study: prog.field, tags: FIELD_TAGS[prog.field],
             });
           }
@@ -231,3 +283,5 @@ export const UNIVERSITY_PROFILES = {
   'Unicorn University': P('Prague 3 – Žižkov', 'https://unicornuniversity.net', 'Private IT and business university offering software development, business management and applied economics with data analysis; strong combined and online study options.'),
   'NEWTON University': P('Prague 4 – Nusle', 'https://www.newton.university', 'Private business university in Prague and Brno offering economics and management and business leadership, mostly in combined and online form.'),
 };
+
+export const FEE_SOURCES = Object.fromEntries(Object.keys(UNIVERSITY_PROFILES).map((n) => [n, FEES[n]?.src ?? 'estimate']));

@@ -29,7 +29,7 @@ test('only allowed degree, language, study mode values; field set', async () => 
 
 test('Czech-taught programs at public universities are free', async () => {
   assert.equal(await count(`u.type IN ('Public','State') AND m.language = 'Czech' AND m.tuition_fee_eur <> 0`), 0);
-  assert.equal(await count(`m.tuition_fee_eur IS NULL OR m.tuition_fee_eur < 0 OR m.tuition_fee_eur > 16000`), 0);
+  assert.equal(await count(`m.tuition_fee_eur IS NULL OR m.tuition_fee_eur < 0 OR m.tuition_fee_eur > 25000`), 0);
 });
 
 test('every university has a description and website', async () => {

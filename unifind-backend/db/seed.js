@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { pool, withTransaction } from '@unifind/shared/db';
 import {
-  PHD_UNIVERSITIES, UNIVERSITY_PROFILES, buildProgramRows, feeFor, normalizeLanguage, normalizeStudyMode, programsForFaculty,
+  PHD_UNIVERSITIES, UNIVERSITY_PROFILES, buildProgramRows, feeFor, feeNote, normalizeLanguage, normalizeStudyMode, programsForFaculty,
 } from './enrichment.js';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data/prague_universities_en.json');
@@ -30,7 +30,7 @@ async function normalizeBaseMajors(c) {
     const language = normalizeLanguage(r.language, r.uni);
     await c.query(
       `UPDATE major SET degree_level = $1, language = $2, study_mode = $3, tuition_fee_eur = $4, field_of_study = $5 WHERE id = $6`,
-      [degree, language, normalizeStudyMode(r.study_mode), feeFor({ uniType: r.type, uniName: r.uni, language, field, name: r.name }), field, r.id]);
+      [degree, language, normalizeStudyMode(r.study_mode), feeFor({ uniType: r.type, uniName: r.uni, language, field, name: r.name, faculty: r.faculty ?? '', degree }), field, r.id]);
   }
   return rows.length;
 }
@@ -59,7 +59,7 @@ async function applyProfiles(c) {
   for (const [name, p] of Object.entries(UNIVERSITY_PROFILES)) {
     await c.query(
       `UPDATE university SET note = $1, website = $2, address = COALESCE(address, $3), updated_at = now() WHERE name = $4`,
-      [p.note, p.website, `Prague – ${p.district}`, name]);
+      [`${p.note} ${feeNote(name)}`, p.website, `Prague – ${p.district}`, name]);
   }
 }
 

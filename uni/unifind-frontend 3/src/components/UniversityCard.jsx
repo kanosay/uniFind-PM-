@@ -9,6 +9,13 @@ export default function UniversityCard({ uni }) {
   const degrees = uni.degreeLevels ?? [];
   const fieldOfStudies = uni.fieldsOfStudy ?? [];
   const minFee = uni.minTuitionFee;
+  const maxFee = uni.maxTuitionFee ?? minFee;
+  const eur = (n) => `€${Number(n).toLocaleString("en-US")}`;
+  // Public universities: Czech-taught study is free, English-taught is paid; show both ends.
+  const feeLabel = minFee == null ? null
+    : maxFee === minFee ? (minFee === 0 ? "Free (Czech)" : `${eur(minFee)}/yr`)
+    : minFee === 0 ? `Free (Czech) · English up to ${eur(maxFee)}/yr`
+    : `${eur(minFee)}–${eur(maxFee)}/yr`;
 
   return (
     <article className="card accent">
@@ -38,7 +45,7 @@ export default function UniversityCard({ uni }) {
           ))}
           {minFee !== undefined && minFee !== null && (
             <span className="tag tag-sm" style={{ background: minFee === 0 ? '#dcfce7' : '#fef3c7', color: minFee === 0 ? '#166534' : '#92400e', fontSize: 11, padding: '2px 8px' }}>
-              {minFee === 0 ? 'Free (CZ)' : `From €${minFee}/yr`}
+              {feeLabel}
             </span>
           )}
         </div>
