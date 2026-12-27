@@ -1,0 +1,99 @@
+// Unit tests for the deterministic seed rules (no DB needed).
+//   node --test test/enrichment.test.js
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import {
+  PHD_UNIVERSITIES, UNIVERSITY_PROFILES, buildProgramRows, degreesFor,
+  normalizeStudyMode, programsForFaculty,
+} from '../db/enrichment.js';
+
+const { universities } = JSON.parse(fs.readFileSync(new URL('../db/data/prague_universities_en.json', import.meta.url), 'utf8'));
+const FIELDS = new Set(['IT & Computer Science', 'Economics & Business', 'Engineering & Technology', 'Medicine & Health',
+  'Arts & Design', 'Law & Public Policy', 'Social Sciences & Humanities', 'Natural Sciences', 'Agriculture & Environment']);
+const MODES = new Set(['Full-time', 'Part-time / Combined', 'Online']);
+const rowsFor = (u, i) => buildProgramRows({ id: i + 1, name: u.name, type: u.type },
+  (u.faculties ?? []).map((f, j) => ({ id: (i + 1) * 100 + j, name: f.name })));
+
+test('law faculty gets law programs, never medicine', () => {
+  const p = programsForFaculty('Faculty of Law');
+  assert.ok(p.some((x) => x.name === 'Law'));
+  assert.ok(p.every((x) => x.field !== 'Medicine & Health'));
+});
+
+test('medical faculty offers long-cycle General Medicine', () => {
+  const gm = programsForFaculty('First Faculty of Medicine').find((x) => x.name === 'General Medicine');
+  assert.ok(gm);
+  assert.equal(gm.longCycle, true);
+});
+
+test('art history department stays in arts/humanities', () => {
+  const p = programsForFaculty('Department of Art History and Theory');
+  assert.ok(p.length > 0);
+  assert.ok(p.every((x) => ['Arts & Design', 'Social Sciences & Humanities'].includes(x.field)));
+});
+
+test('degree ladder respects PhD accreditation', () => {
+  assert.deepEqual(degreesFor('Pan-European University', false), ['Bachelor', 'Master']);
+  assert.deepEqual(degreesFor('Charles University', true), ['Master', 'PhD']);
+  assert.equal(PHD_UNIVERSITIES.size, 11);
+});
+
+test('every generated row has valid, rule-consistent values', () => {
+  universities.forEach((u, i) => {
+    for (const r of rowsFor(u, i)) {
+      assert.ok(['Bachelor', 'Master', 'PhD'].includes(r.degree_level), r.name);
+      if (r.degree_level === 'PhD') assert.ok(PHD_UNIVERSITIES.has(u.name), `${u.name} has PhD`);
+      assert.ok(['Czech', 'English'].includes(r.language));
+      assert.ok(MODES.has(r.study_mode), r.study_mode);
+      assert.ok(FIELDS.has(r.field_of_study), r.field_of_study);
+      assert.ok(Array.isArray(r.tags) && r.tags.length > 0);
+      const isPublic = u.type === 'Public' || u.type === 'State';
+      if (isPublic && r.language === 'Czech') assert.equal(r.tuition_fee_eur, 0, r.name);
+      if (isPublic && r.language === 'English' && r.field_of_study === 'Medicine & Health' && /Medicine|Dentistry/.test(r.name)) {
+        assert.ok(r.tuition_fee_eur >= 14000 && r.tuition_fee_eur <= 16000, `${r.name} ${r.tuition_fee_eur}`);
+      }
+      if (u.type === 'Private') assert.ok(r.tuition_fee_eur >= 2000 && r.tuition_fee_eur <= 11000, `${r.name} ${r.tuition_fee_eur}`);
+    }
+  });
+});
+
+test('every accredited university gets at least one PhD row', () => {
+  universities.forEach((u, i) => {
+    if (PHD_UNIVERSITIES.has(u.name)) assert.ok(rowsFor(u, i).some((r) => r.degree_level === 'PhD'), u.name);
+  });
+});
+
+test('output is deterministic and has no duplicate (faculty, name)', () => {
+  universities.forEach((u, i) => {
+    const a = rowsFor(u, i);
+    assert.equal(JSON.stringify(a), JSON.stringify(rowsFor(u, i)));
+    const keys = a.map((r) => `${r.faculty_id}|${r.name}`);
+    assert.equal(new Set(keys).size, keys.length, u.name);
+  });
+});
+
+test('bachelor-only colleges get only Bachelor rows; ARCHIP is English-taught', () => {
+  const byName = (n) => { const i = universities.findIndex((u) => u.name === n); return rowsFor(universities[i], i); };
+  for (const n of ['Art & Design Institute', 'Medical College', 'College of Physical Education and Sport Palestra']) {
+    const rows = byName(n);
+    assert.ok(rows.length > 0 && rows.every((r) => r.degree_level === 'Bachelor'), n);
+  }
+  assert.ok(byName('Architectural Institute in Prague').every((r) => r.language === 'English'));
+});
+
+test('study mode normalization', () => {
+  assert.equal(normalizeStudyMode('Combined'), 'Part-time / Combined');
+  assert.equal(normalizeStudyMode('Distance'), 'Online');
+  assert.equal(normalizeStudyMode('x'), 'Full-time');
+});
+
+test('profiles exist for all 26 universities', () => {
+  assert.equal(Object.keys(UNIVERSITY_PROFILES).length, 26);
+  for (const u of universities) {
+    const p = UNIVERSITY_PROFILES[u.name];
+    assert.ok(p, u.name);
+    assert.ok(p.note && p.district);
+    assert.match(p.website, /^https:\/\//);
+  }
+});
