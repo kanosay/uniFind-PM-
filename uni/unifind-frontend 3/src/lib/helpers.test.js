@@ -1,7 +1,7 @@
 // Plain-JS logic used by the React contexts/pages.  npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_COMPARE, addToSlots, parseSlots, removeFromSlots } from "./compareSlots.js";
+import { MAX_COMPARE, addToSlots, parseSlots, pruneSlots, removeFromSlots } from "./compareSlots.js";
 import { groupUnits } from "./unitGroups.js";
 
 test("parseSlots always returns 3 de-duplicated string slots", () => {
@@ -36,4 +36,10 @@ test("groupUnits labels groups by plural unit type with a fallback", () => {
   assert.equal(groups[2][1].length, 2);
   assert.deepEqual(groupUnits([{ unitType: "School" }, { unitType: "Institute" }, { unitType: "Department" }]).map(([l]) => l),
     ["Schools", "Institutes", "Departments"]);
+});
+
+test("pruneSlots empties slots whose university no longer exists", () => {
+  assert.deepEqual(pruneSlots(["999", "2", "1000"], [1, 2, 3]), ["", "2", ""]);
+  const ok = ["1", "", "3"];
+  assert.equal(pruneSlots(ok, [1, 2, 3]), ok, "unchanged slots keep identity (no extra re-render)");
 });

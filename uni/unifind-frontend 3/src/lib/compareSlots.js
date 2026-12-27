@@ -24,3 +24,10 @@ export function removeFromSlots(slots, id) {
   const key = String(id);
   return slots.map((v) => (v === key ? "" : v));
 }
+
+/** Empty any slot whose id is not a known university; returns the same array when nothing changes. */
+export function pruneSlots(slots, validIds) {
+  const valid = new Set(validIds.map(String));
+  const next = slots.map((v) => (v === "" || valid.has(v) ? v : ""));
+  return next.some((v, i) => v !== slots[i]) ? next : slots;
+}
