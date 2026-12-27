@@ -1,109 +1,82 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
+const TOKEN_KEY = "unifind_token";
+
+// Backend errors look like { error: { code, message } }.
+const extractError = (data) => data?.error?.message || (data?.error && String(data.error)) || data?.message || "Request failed";
+
+// fetch that turns a network failure into a readable message.
+async function request(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, options);
+  } catch {
+    throw new Error("Can't reach the server. Is the backend running?");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(extractError(data));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
 
 export function AuthProvider({ children }) {
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Check for existing token on mount
-  useEffect(() => {
-    const initAuth = async () => {
-      const token = localStorage.getItem('unifind_token');
-      if (token) {
-        try {
-          const res = await fetch(`${API_BASE}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            setUser(data.user);
-          } else {
-            localStorage.removeItem('unifind_token');
-          }
-        } catch (err) {
-          console.warn('Auth init failed:', err);
-          localStorage.removeItem('unifind_token');
-        }
-      }
-      setLoading(false);
-    };
-    initAuth();
+  const persist = useCallback((nextToken, nextUser) => {
+    if (nextToken) localStorage.setItem(TOKEN_KEY, nextToken);
+    else localStorage.removeItem(TOKEN_KEY);
+    setToken(nextToken);
+    setUser(nextUser);
   }, []);
 
-  const extractError = (data) => {
-    // Backend returns { error: { code, message, details? } }
-    if (data?.error?.message) return data.error.message;
-    if (data?.error) return String(data.error);
-    if (data?.message) return data.message;
-    return 'Request failed';
-  };
+  // Restore the session. Only an explicit 401/403 clears the token; a network error keeps it.
+  useEffect(() => {
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (!saved) { setLoading(false); return; }
+    request("/auth/me", { headers: { Authorization: `Bearer ${saved}` } })
+      .then((data) => setUser(data.user))
+      .catch((err) => {
+        if (err.status === 401 || err.status === 403) persist(null, null);
+        else console.warn("Auth restore skipped:", err.message);
+      })
+      .finally(() => setLoading(false));
+  }, [persist]);
 
-  const login = async (email, password) => {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+  const authPost = useCallback(async (path, body) => {
+    const data = await request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(extractError(data));
-    localStorage.setItem('unifind_token', data.token);
-    setUser(data.user);
+    persist(data.token, data.user);
     return data.user;
+  }, [persist]);
+
+  const login = useCallback((email, password) => authPost("/auth/login", { email, password }), [authPost]);
+  const register = useCallback((email, password, displayName) => authPost("/auth/register", { email, password, displayName }), [authPost]);
+  const loginWithGoogle = useCallback((credential) => authPost("/auth/google", { credential }), [authPost]);
+  const logout = useCallback(() => persist(null, null), [persist]);
+
+  const value = {
+    user,
+    token,
+    loading,
+    login,
+    register,
+    loginWithGoogle,
+    logout,
+    isAuthenticated: !!user,
+    isStudent: user?.role === "student" || user?.role === "admin",
+    isAdmin: user?.role === "admin",
   };
-
-  const register = async (email, password, displayName) => {
-    const res = await fetch(`${API_BASE}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, displayName })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(extractError(data));
-    localStorage.setItem('unifind_token', data.token);
-    setUser(data.user);
-    return data.user;
-  };
-
-  const loginWithGoogle = async (credential) => {
-    const res = await fetch(`${API_BASE}/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(extractError(data));
-    localStorage.setItem('unifind_token', data.token);
-    setUser(data.user);
-    return data.user;
-  };
-
-  const logout = () => {
-    localStorage.removeItem('unifind_token');
-    setUser(null);
-  };
-
-  const isAuthenticated = !!user;
-  const isStudent = user?.role === 'student' || user?.role === 'admin';
-  const isAdmin = user?.role === 'admin';
-
-  return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      login,
-      register,
-      loginWithGoogle,
-      logout,
-      isAuthenticated,
-      isStudent,
-      isAdmin,
-      token: localStorage.getItem('unifind_token')
-    }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

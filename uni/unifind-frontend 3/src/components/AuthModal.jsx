@@ -10,15 +10,26 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
   const googleButtonRef = useRef(null);
   const isGoogleInitialized = useRef(false);
 
+  // Fresh form every time the modal opens; the Google button is re-rendered into the new DOM node.
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setForm({ email: '', password: '', displayName: '' });
+      setError('');
+    } else {
+      isGoogleInitialized.current = false;
+    }
+  }, [isOpen, initialMode]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
       if (mode === 'login') {
-        await login(form.email, form.password);
+        await login(form.email.trim(), form.password);
       } else {
-        await register(form.email, form.password, form.displayName);
+        await register(form.email.trim(), form.password, form.displayName.trim());
       }
       onClose();
     } catch (err) {
