@@ -164,3 +164,22 @@ test('combined filters', async () => {
   const none = await call('/api/university/list?language=English&maxFee=100');
   assert.equal(none.body.total, 0);
 });
+
+test('list items carry degree levels, languages and fee range for the cards', async () => {
+  const items = (await call('/api/university/list')).body.items;
+  const uk = items.find((u) => u.name === 'Charles University');
+  const peu = items.find((u) => u.name === 'Pan-European University');
+  assert.deepEqual(uk.degreeLevels, ['Bachelor', 'Master', 'PhD']);
+  assert.ok(!peu.degreeLevels.includes('PhD'));
+  assert.deepEqual(uk.languages, ['Czech', 'English']);
+  assert.equal(uk.minTuitionFee, 0);
+  assert.ok(uk.maxTuitionFee > 0);
+});
+
+test('detail majors use PhD and expose field of study and study mode', async () => {
+  const uk = (await call('/api/university/list?q=Charles')).body.items[0];
+  const majors = (await call(`/api/university/${uk.id}`)).body.majors;
+  assert.ok(majors.some((m) => m.degreeLevel === 'PhD'));
+  assert.ok(!majors.some((m) => m.degreeLevel === 'Doctoral'));
+  assert.ok(majors.every((m) => m.fieldOfStudy && m.studyMode));
+});

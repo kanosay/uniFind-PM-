@@ -4,10 +4,18 @@ import { escapeLike } from '@unifind/shared/validate';
 // Aggregates joined once per query instead of correlated subqueries per row.
 const AGG_JOINS = `
   LEFT JOIN (SELECT university_id, COUNT(*)::int AS n FROM faculty GROUP BY university_id) fc ON fc.university_id = u.id
-  LEFT JOIN (SELECT university_id, COUNT(*)::int AS n, MIN(tuition_fee_eur) AS min_fee FROM major GROUP BY university_id) mc ON mc.university_id = u.id
+  LEFT JOIN (SELECT university_id, COUNT(*)::int AS n, MIN(tuition_fee_eur) AS min_fee, MAX(tuition_fee_eur) AS max_fee,
+                    bool_or(degree_level = 'Bachelor') AS has_b, bool_or(degree_level = 'Master') AS has_m,
+                    bool_or(degree_level = 'Doctoral') AS has_d,
+                    array_agg(DISTINCT language ORDER BY language) AS langs,
+                    array_agg(DISTINCT field_of_study ORDER BY field_of_study) FILTER (WHERE field_of_study IS NOT NULL) AS fields
+               FROM major GROUP BY university_id) mc ON mc.university_id = u.id
   LEFT JOIN (SELECT university_id, MIN(rank_position) AS best FROM ranking_entry GROUP BY university_id) rk ON rk.university_id = u.id
   LEFT JOIN (SELECT university_id, ROUND(AVG(rating), 2)::float AS avg, COUNT(*)::int AS n FROM review GROUP BY university_id) rs ON rs.university_id = u.id`;
 const AGG_COLS = `COALESCE(fc.n, 0) AS "unitCount", COALESCE(mc.n, 0) AS "majorCount", mc.min_fee AS "minTuitionFee",
+  mc.max_fee AS "maxTuitionFee", COALESCE(mc.langs, '{}') AS languages, COALESCE(mc.fields, '{}') AS "fieldsOfStudy",
+  array_remove(ARRAY[CASE WHEN mc.has_b THEN 'Bachelor' END, CASE WHEN mc.has_m THEN 'Master' END,
+                     CASE WHEN mc.has_d THEN 'PhD' END], NULL) AS "degreeLevels",
   rk.best AS "bestGlobalRank", rs.avg AS "averageRating", COALESCE(rs.n, 0) AS "reviewCount"`;
 
 const SORTS = {

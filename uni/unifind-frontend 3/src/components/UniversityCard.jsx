@@ -4,10 +4,10 @@ export default function UniversityCard({ uni }) {
   const avg = uni.averageRating;
   const reviewCount = uni.reviewCount ?? 0;
 
-  // Collect unique major attributes for tag display
-  const languages = [...new Set(uni.majors?.map(m => m.language).filter(Boolean) ?? [])];
-  const degrees = [...new Set(uni.majors?.map(m => m.degree_level).filter(Boolean) ?? [])];
-  const fieldOfStudies = [...new Set(uni.majors?.map(m => m.field_of_study).filter(Boolean) ?? [])];
+  // Per-university summaries computed by GET /university/list (absent in offline fallback data).
+  const languages = uni.languages ?? [];
+  const degrees = uni.degreeLevels ?? [];
+  const fieldOfStudies = uni.fieldsOfStudy ?? [];
   const minFee = uni.minTuitionFee;
 
   return (

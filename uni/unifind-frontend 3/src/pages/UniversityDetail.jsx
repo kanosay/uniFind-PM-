@@ -111,9 +111,9 @@ export default function UniversityDetail() {
 
   const renderMajorTags = (major) => (
     <span className="major-tags" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-      {major.field_of_study && (
+      {major.fieldOfStudy && (
         <span className="tag tag-sm" style={{ background: '#e0e7ff', color: '#1B2A6B', fontSize: 11, padding: '2px 8px' }}>
-          {major.field_of_study}
+          {major.fieldOfStudy}
         </span>
       )}
       {major.language && (
@@ -121,14 +121,14 @@ export default function UniversityDetail() {
           {major.language}
         </span>
       )}
-      {major.degree_level && (
+      {major.degreeLevel && (
         <span className="tag tag-sm" style={{ background: '#fef3c7', color: '#92400e', fontSize: 11, padding: '2px 8px' }}>
-          {major.degree_level}
+          {major.degreeLevel}
         </span>
       )}
-      {major.study_mode && (
+      {major.studyMode && (
         <span className="tag tag-sm" style={{ background: '#fce7f3', color: '#9d174d', fontSize: 11, padding: '2px 8px' }}>
-          {major.study_mode}
+          {major.studyMode}
         </span>
       )}
       {major.tuitionFeeEur !== undefined && major.tuitionFeeEur !== null && (
