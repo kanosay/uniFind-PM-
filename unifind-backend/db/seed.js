@@ -17,6 +17,10 @@ const DEFAULT_FIELD = 'Social Sciences & Humanities';
 
 // Clean up the hand-written base majors (majors_seed.sql) with the same rules as generated ones.
 async function normalizeBaseMajors(c) {
+  // majors_seed.sql hardcodes university ids for the private schools that don't match the real ids, so those rows
+  // land on the wrong university with no faculty. Drop them; insertPrograms() covers those schools by faculty name.
+  const dropped = await c.query('DELETE FROM major WHERE faculty_id IS NULL');
+  if (dropped.rowCount) console.log(`Dropped ${dropped.rowCount} base majors with no matching faculty (wrong ids in majors_seed.sql).`);
   const { rows } = await c.query(
     `SELECT m.id, m.name, m.degree_level, m.language, m.study_mode, f.name AS faculty, u.name AS uni, u.type
        FROM major m JOIN university u ON u.id = m.university_id LEFT JOIN faculty f ON f.id = m.faculty_id`);

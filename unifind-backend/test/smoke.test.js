@@ -91,16 +91,24 @@ const mockGoogle = (claims) => `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url
 test('google login for an existing password user does not leak the hash', async () => {
   const e = `g${Date.now()}@example.com`;
   await call('/api/auth/register', { method: 'POST', body: { email: e, password: 'password123', displayName: 'G' } });
-  const r = await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `g-${Date.now()}`, email: e, name: 'G' }) } });
+  const r = await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `g-${Date.now()}`, email: e, name: 'G', email_verified: true }) } });
   assert.equal(r.status, 200);
   assert.ok(r.body.token);
   assert.equal(r.body.user.passwordHash, undefined);
   assert.equal(r.body.user.email, e);
 });
 
+test('google login cannot take over a password account with an unverified email', async () => {
+  const e = `gu${Date.now()}@example.com`;
+  await call('/api/auth/register', { method: 'POST', body: { email: e, password: 'password123', displayName: 'U' } });
+  const r = await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `gu-${Date.now()}`, email: e, name: 'U', email_verified: false }) } });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.token, undefined);
+});
+
 test('google-only account gets a clear message on password login', async () => {
   const e = `go${Date.now()}@example.com`;
-  await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `go-${Date.now()}`, email: e, name: 'Go' }) } });
+  await call('/api/auth/google', { method: 'POST', body: { credential: mockGoogle({ sub: `go-${Date.now()}`, email: e, name: 'Go', email_verified: true }) } });
   const r = await call('/api/auth/login', { method: 'POST', body: { email: e, password: 'whatever1' } });
   assert.equal(r.status, 401);
   assert.match(r.body.error.message, /Google/);

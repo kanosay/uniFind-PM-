@@ -3,19 +3,17 @@ import { OAuth2Client } from 'google-auth-library';
 import { Router } from 'express';
 import { writeAudit } from '@unifind/shared/audit';
 import { authenticate, signToken, ROLES } from '@unifind/shared/auth';
-import { badRequest, conflict, notFound, notImplemented, unauthorized } from '@unifind/shared/errors';
+import { badRequest, conflict, forbidden, notFound, notImplemented, unauthorized } from '@unifind/shared/errors';
 import { requireString } from '@unifind/shared/validate';
 import * as users from './dao/userDao.js';
-import { config } from '@unifind/shared/config';
+import { googleMode } from './google.js';
 
 export const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Google OAuth client (initialized if credentials available)
-let googleClient = null;
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-  googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
-}
+const GOOGLE_MODE = googleMode({ clientId: process.env.GOOGLE_CLIENT_ID, allowMock: process.env.ALLOW_MOCK_GOOGLE });
+const googleClient = GOOGLE_MODE === 'verify' ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
+if (GOOGLE_MODE === 'mock') console.warn('[auth] ALLOW_MOCK_GOOGLE=true: Google tokens are NOT verified. Never enable this outside local testing.');
 
 // POST /auth/register – public self-registration creates a *student* (registered user).
 router.post('/register', async (req, res) => {
@@ -49,7 +47,7 @@ router.post('/login', async (req, res) => {
 });
 
 // POST /auth/google – Google OAuth login
-// Dev-mode fallback: if GOOGLE_CLIENT_ID not set, accepts a mock token for testing
+// Without GOOGLE_CLIENT_ID, a mock token is accepted only when ALLOW_MOCK_GOOGLE=true (see google.js)
 router.post('/google', async (req, res) => {
   const { credential } = req.body; // Google ID token from frontend
 
@@ -60,8 +58,8 @@ router.post('/google', async (req, res) => {
   let ticket;
   let googleUser;
 
-  if (googleClient) {
-    // Production: verify with Google
+  if (GOOGLE_MODE === 'verify') {
+    // Verify the ID token with Google
     try {
       ticket = await googleClient.verifyIdToken({
         idToken: credential,
@@ -71,8 +69,8 @@ router.post('/google', async (req, res) => {
     } catch (err) {
       throw unauthorized('Invalid Google token');
     }
-  } else if (config.env === 'development') {
-    // Dev-mode fallback: decode without verification (for local testing only)
+  } else if (GOOGLE_MODE === 'mock') {
+    // Opt-in local testing: decode without verification
     try {
       const parts = credential.split('.');
       if (parts.length !== 3) throw new Error('Invalid token format');
@@ -101,7 +99,11 @@ router.post('/google', async (req, res) => {
     await writeAudit({ actor: user, action: 'user.register', entityType: 'user', entityId: user.id, details: { provider: 'google' } });
   } else {
     if (existing.googleId && existing.googleId !== googleId) throw conflict('This email is linked to a different Google account');
-    if (!existing.googleId) await users.linkGoogleId(existing.id, googleId);
+    if (!existing.googleId) {
+      // Linking hands the Google identity this account; only do it when Google vouches for the email.
+      if (googleUser.email_verified !== true) throw forbidden('Google has not verified this email address');
+      await users.linkGoogleId(existing.id, googleId);
+    }
     user = await users.findById(existing.id);
   }
 

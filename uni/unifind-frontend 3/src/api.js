@@ -49,7 +49,8 @@ export const getUniversities = async (filters = {}, { signal } = {}) => {
     if (v !== undefined && v !== null && v !== "") params.append(param, v);
   }
   try {
-    const res = await fetch(`${API_BASE}/university/list${params.size ? `?${params}` : ""}`, { signal });
+    const qs = params.toString(); // not params.size: unsupported before Safari 17 / Chrome 113 (would drop every filter)
+    const res = await fetch(`${API_BASE}/university/list${qs ? `?${qs}` : ""}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     return { items: data.items.map(toCard), total: data.total, fromMock: false };

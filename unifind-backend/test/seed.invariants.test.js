@@ -43,3 +43,17 @@ test('programs match their faculty (no medicine outside medical faculties)', asy
       WHERE (m.name ILIKE 'Dentistry%' OR m.name ILIKE 'General Medicine%') AND f.name NOT ILIKE '%Medicine%'`);
   assert.equal(rows[0].n, 0);
 });
+
+test('every university with Master programs offers a full-time Master', async () => {
+  const { rows } = await pool.query(
+    `SELECT u.name FROM university u WHERE EXISTS (SELECT 1 FROM major m WHERE m.university_id = u.id AND m.degree_level = 'Master')
+       AND NOT EXISTS (SELECT 1 FROM major m WHERE m.university_id = u.id AND m.degree_level = 'Master' AND m.study_mode = 'Full-time')`);
+  assert.deepEqual(rows.map((r) => r.name), []);
+});
+
+test('every major belongs to a faculty of its own university', async () => {
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS n FROM major m LEFT JOIN faculty f ON f.id = m.faculty_id
+      WHERE f.id IS NULL OR f.university_id <> m.university_id`);
+  assert.equal(rows[0].n, 0);
+});

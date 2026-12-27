@@ -151,10 +151,13 @@ export function feeFor({ uniType, uniName, language, field, name = '' }) {
   return PRIVATE_CZ[field] ?? 2800;
 }
 
-export function studyModeFor({ uniName, uniType, field, degree }) {
-  if (ONLINE_SCHOOLS.has(uniName) && degree === 'Bachelor') return 'Online';
-  if (isPublic(uniType)) return degree === 'Master' && (field === EB || field === LP) ? 'Part-time / Combined' : 'Full-time';
-  return degree === 'Master' ? 'Part-time / Combined' : 'Full-time';
+// Every program runs full-time; private schools (and public business/law masters) add a combined form,
+// distance-learning schools add an online bachelor.
+export function studyModesFor({ uniName, uniType, field, degree }) {
+  const modes = ['Full-time'];
+  if (!isPublic(uniType) || (degree === 'Master' && (field === EB || field === LP))) modes.push('Part-time / Combined');
+  if (ONLINE_SCHOOLS.has(uniName) && degree === 'Bachelor') modes.push('Online');
+  return modes;
 }
 
 export function normalizeLanguage(v, uniName) {
@@ -178,17 +181,19 @@ export function buildProgramRows(uni, faculties) {
       const degrees = degreesFor(uni.name, prog.longCycle).filter((d) => !only || d === only);
       for (const degree of degrees) {
         for (const language of languagesFor(uni, prog)) {
-          const longMaster = prog.longCycle && degree === 'Master';
-          const suffix = [degree === 'Bachelor' || longMaster ? null : degree === 'Doctoral' ? 'PhD' : degree,
-            language === 'English' && !ENGLISH_ONLY.has(uni.name) ? 'English' : null].filter(Boolean);
-          rows.push({
-            university_id: uni.id, faculty_id: f.id,
-            name: suffix.length ? `${prog.name} (${suffix.join(', ')})` : prog.name,
-            degree_level: degree, language,
-            study_mode: studyModeFor({ uniName: uni.name, uniType: uni.type, field: prog.field, degree }),
-            tuition_fee_eur: feeFor({ uniType: uni.type, uniName: uni.name, language, field: prog.field, name: prog.name }),
-            field_of_study: prog.field, tags: FIELD_TAGS[prog.field],
-          });
+          for (const studyMode of studyModesFor({ uniName: uni.name, uniType: uni.type, field: prog.field, degree })) {
+            const longMaster = prog.longCycle && degree === 'Master';
+            const suffix = [degree === 'Bachelor' || longMaster ? null : degree === 'Doctoral' ? 'PhD' : degree,
+              language === 'English' && !ENGLISH_ONLY.has(uni.name) ? 'English' : null,
+              studyMode === 'Full-time' ? null : studyMode === 'Online' ? 'Online' : 'Combined'].filter(Boolean);
+            rows.push({
+              university_id: uni.id, faculty_id: f.id,
+              name: suffix.length ? `${prog.name} (${suffix.join(', ')})` : prog.name,
+              degree_level: degree, language, study_mode: studyMode,
+              tuition_fee_eur: feeFor({ uniType: uni.type, uniName: uni.name, language, field: prog.field, name: prog.name }),
+              field_of_study: prog.field, tags: FIELD_TAGS[prog.field],
+            });
+          }
         }
       }
     }

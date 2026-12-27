@@ -82,6 +82,22 @@ test('bachelor-only colleges get only Bachelor rows; ARCHIP is English-taught', 
   assert.ok(byName('Architectural Institute in Prague').every((r) => r.language === 'English'));
 });
 
+test('every program is offered full-time; private schools also offer combined study', () => {
+  universities.forEach((u, i) => {
+    const rows = rowsFor(u, i);
+    for (const level of ['Bachelor', 'Master']) {
+      const lvl = rows.filter((r) => r.degree_level === level);
+      if (lvl.length) assert.ok(lvl.some((r) => r.study_mode === 'Full-time'), `${u.name} ${level} full-time`);
+    }
+    if (u.type === 'Private' && rows.some((r) => r.degree_level === 'Master')) {
+      assert.ok(rows.some((r) => r.degree_level === 'Master' && r.study_mode === 'Part-time / Combined'), `${u.name} combined`);
+    }
+  });
+  const vse = universities.findIndex((u) => u.name === 'Prague University of Economics and Business');
+  assert.ok(rowsFor(universities[vse], vse).some((r) => r.degree_level === 'Master' && r.study_mode === 'Full-time'
+    && r.field_of_study === 'Economics & Business'));
+});
+
 test('study mode normalization', () => {
   assert.equal(normalizeStudyMode('Combined'), 'Part-time / Combined');
   assert.equal(normalizeStudyMode('Distance'), 'Online');

@@ -121,7 +121,8 @@ JWT_SECRET=change-me
 CORS_ORIGIN=http://localhost:5173      # comma-separated list; in development any localhost port is allowed
 ADMIN_EMAIL=admin@unifind.local        # optional: admin account created by db:seed
 ADMIN_PASSWORD=change-me
-# GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET: optional. Without them, development accepts an unverified mock Google token.
+# GOOGLE_CLIENT_ID: enables Google sign-in (tokens are verified with Google). Leave it empty if you don't use Google.
+# ALLOW_MOCK_GOOGLE=true: local testing only, accepts UNVERIFIED Google tokens when GOOGLE_CLIENT_ID is empty. Never set it on a shared server.
 ```
 Frontend (`uni/unifind-frontend 3/.env`, optional):
 ```env
@@ -134,7 +135,7 @@ VITE_GOOGLE_CLIENT_ID=...             # optional, enables the Google button
 cd unifind-backend
 npm install
 npm run db:migrate      # apply db/migrations
-npm run db:seed         # 26 universities, faculties, ~690 programs, 15 test questions (repeatable: same data every run)
+npm run db:seed         # 26 universities, faculties, ~900 programs, 15 test questions. Same data every run; WIPES universities, programs, reviews and favorites
 npm run dev             # gateway :3000 + services :3001–3006, restarts on file changes
 ```
 
@@ -149,9 +150,9 @@ npm run build           # production build in dist/
 ### 5. Tests
 ```bash
 cd unifind-backend
-node --test test/enrichment.test.js test/config.test.js   # no DB needed
+node --test test/enrichment.test.js test/config.test.js test/google.test.js   # no DB needed
 node --test test/seed.invariants.test.js                    # needs a seeded DB
-npm test                                                    # also needs the running stack (BASE_URL defaults to http://localhost:3000)
+npm test                                                    # needs the running stack (BASE_URL, default http://localhost:3000) started with ALLOW_MOCK_GOOGLE=true and no GOOGLE_CLIENT_ID
 ```
 
 ### Ports
