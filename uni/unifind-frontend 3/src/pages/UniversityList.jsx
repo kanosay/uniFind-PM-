@@ -1,320 +1,151 @@
 import { useEffect, useMemo, useState } from "react";
-import { getUniversities, getReviews, averageRating } from "../api.js";
+import { getUniversities } from "../api.js";
 import UniversityCard from "../components/UniversityCard.jsx";
 
 const SORT_OPTIONS = [
-  { value: 'name', label: 'Name (A–Z)' },
-  { value: 'name_desc', label: 'Name (Z–A)' },
-  { value: 'units', label: 'Most faculties / units' },
-  { value: 'units_desc', label: 'Fewest faculties / units' },
-  { value: 'rating', label: 'Highest rated' },
-  { value: 'rating_desc', label: 'Lowest rated' },
-  { value: 'ranking', label: 'Best global ranking' },
-  { value: 'fee_asc', label: 'Lowest tuition fee' },
+  { value: "name", label: "Name (A–Z)" },
+  { value: "name_desc", label: "Name (Z–A)" },
+  { value: "units", label: "Most faculties / units" },
+  { value: "units_desc", label: "Fewest faculties / units" },
+  { value: "rating", label: "Highest rated" },
+  { value: "rating_desc", label: "Lowest rated" },
+  { value: "ranking", label: "Best global ranking" },
+  { value: "fee_asc", label: "Lowest tuition fee" },
 ];
 
-// Static dropdown options
-const FIELD_OF_STUDY_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'IT & Computer Science', label: 'IT & Computer Science' },
-  { value: 'Economics & Business', label: 'Economics & Business' },
-  { value: 'Engineering & Technology', label: 'Engineering & Technology' },
-  { value: 'Medicine & Health', label: 'Medicine & Health' },
-  { value: 'Arts & Design', label: 'Arts & Design' },
-  { value: 'Law & Public Policy', label: 'Law & Public Policy' },
-  { value: 'Social Sciences & Humanities', label: 'Social Sciences & Humanities' },
-  { value: 'Natural Sciences', label: 'Natural Sciences' },
-  { value: 'Agriculture & Environment', label: 'Agriculture & Environment' },
-];
+// Fixed option lists (values match the backend data exactly). '' means "no filter".
+const opts = (values, anyLabel = "All") => [{ value: "", label: anyLabel }, ...values.map((v) => ({ value: v, label: v }))];
+const TYPE_OPTIONS = opts(["Public", "Private", "State"]);
+const CATEGORY_OPTIONS = opts(["University-type", "Non-university type"]);
+const FIELD_OF_STUDY_OPTIONS = opts([
+  "IT & Computer Science", "Economics & Business", "Engineering & Technology", "Medicine & Health", "Arts & Design",
+  "Law & Public Policy", "Social Sciences & Humanities", "Natural Sciences", "Agriculture & Environment",
+]);
+const LANGUAGE_OPTIONS = opts(["Czech", "English"]);
+const DEGREE_OPTIONS = [{ value: "", label: "All" }, { value: "Bachelor", label: "Bachelor" }, { value: "Master", label: "Master" }, { value: "PhD", label: "PhD" }];
+const STUDY_MODE_OPTIONS = opts(["Full-time", "Part-time / Combined", "Online"], "Any");
+const RATING_OPTIONS = [{ value: "", label: "Any" }, ...[4.5, 4, 3.5, 3].map((v) => ({ value: String(v), label: `${v.toFixed(1)}+` }))];
 
-const LANGUAGE_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'Czech', label: 'Czech' },
-  { value: 'English', label: 'English' },
-];
+const EMPTY = {
+  search: "", type: "", category: "", fieldOfStudy: "", language: "", degree: "",
+  studyMode: "", maxFee: "", minRating: "", sortBy: "name",
+};
 
-const DEGREE_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'Bachelor', label: 'Bachelor' },
-  { value: 'Master', label: 'Master' },
-  { value: 'PhD', label: 'PhD' },
-];
+/** Value that follows `value` after `ms` of no changes. */
+function useDebounced(value, ms) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return debounced;
+}
 
-const STUDY_MODE_OPTIONS = [
-  { value: '', label: 'Any' },
-  { value: 'Full-time', label: 'Full-time' },
-  { value: 'Part-time / Combined', label: 'Part-time / Combined' },
-  { value: 'Online', label: 'Online' },
-];
+function Select({ id, label, value, options, onChange, width = 180 }) {
+  return (
+    <div style={{ width }}>
+      <label className="lbl" htmlFor={id}>{label}</label>
+      <select className="inp" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
 
 export default function UniversityList() {
-  const [all, setAll] = useState([]);
+  // Dropdowns apply immediately; text inputs are debounced so typing never triggers a fetch per keystroke.
+  const [f, setF] = useState(EMPTY);
+  const [searchInput, setSearchInput] = useState("");
+  const [maxFeeInput, setMaxFeeInput] = useState("");
+  const search = useDebounced(searchInput.trim(), 300);
+  const maxFee = useDebounced(maxFeeInput, 500);
+  const query = useMemo(() => ({ ...f, search, maxFee }), [f, search, maxFee]);
+
+  const [result, setResult] = useState({ items: [], total: 0, fromMock: false });
   const [loading, setLoading] = useState(true);
-  const [f, setF] = useState({
-    search: '',
-    type: '',
-    field: '',
-    fieldOfStudy: '',
-    language: '',
-    degree: '',
-    studyMode: '',
-    maxFee: '',
-    minRating: '',
-    sortBy: 'name',
-    order: 'asc',
-  });
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [maxFeeInput, setMaxFeeInput] = useState('');
 
-  // Fetch universities from API
-  const fetchData = async () => {
+  useEffect(() => {
+    const ctrl = new AbortController();
     setLoading(true);
-    const data = await getUniversities(f);
-    setAll(data);
-    setLoading(false);
-  };
+    getUniversities(query, { signal: ctrl.signal })
+      .then((r) => { setResult(r); setLoadedOnce(true); setLoading(false); })
+      .catch((err) => { if (err.name !== "AbortError") { console.error(err); setLoading(false); } });
+    return () => ctrl.abort(); // a newer query cancels the older request, so stale data never lands
+  }, [query]);
 
-  // Debounce maxFee input (500ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setF(prev => ({ ...prev, maxFee: maxFeeInput === '' ? '' : Number(maxFeeInput) }));
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [maxFeeInput]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchData().then(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [f]);
-
-  // Total active filters for badge
-  const totalActiveFilters = useMemo(() => {
-    let count = 0;
-    if (f.search) count++;
-    if (f.type) count++;
-    if (f.field) count++;
-    if (f.fieldOfStudy) count++;
-    if (f.language) count++;
-    if (f.degree) count++;
-    if (f.studyMode) count++;
-    if (f.maxFee !== '') count++;
-    if (f.minRating !== '') count++;
-    return count;
-  }, [f]);
-
-  const setFilter = (key, value) => setF(prev => ({ ...prev, [key]: value }));
-  const handleSearch = (e) => setFilter('search', e.target.value);
-  const handleSort = (e) => setFilter('sortBy', e.target.value);
-
-  const resetAll = () => {
-    setF({
-      search: '', type: '', field: '', fieldOfStudy: '', language: '', degree: '',
-      studyMode: '', maxFee: '', minRating: '',
-      sortBy: 'name', order: 'asc'
-    });
-    setMaxFeeInput('');
-  };
-
-  // Extract unique values from data for dropdowns (when using mock fallback)
-  const types = useMemo(() => [...new Set(all.map(u => u.type).filter(Boolean))], [all]);
-  const fields = useMemo(() => [...new Set(all.map(u => u.category).filter(Boolean))], [all]);
-  const languages = useMemo(() => [...new Set(all.flatMap(u => u.majors?.map(m => m.language).filter(Boolean) ?? []))], [all]);
-  const degrees = useMemo(() => [...new Set(all.flatMap(u => u.majors?.map(m => m.degree_level).filter(Boolean) ?? []))], [all]);
-  const studyModes = useMemo(() => [...new Set(all.flatMap(u => u.majors?.map(m => m.study_mode).filter(Boolean) ?? []))], [all]);
-
-  if (loading) return <main className="wrap"><p>Loading universities…</p></main>;
+  const setFilter = (key, value) => setF((prev) => ({ ...prev, [key]: value }));
+  const activeCount = Object.entries(query).filter(([k, v]) => k !== "sortBy" && v !== "").length;
+  const advancedCount = [query.studyMode, query.maxFee, query.minRating].filter((v) => v !== "").length;
+  const resetAll = () => { setF(EMPTY); setSearchInput(""); setMaxFeeInput(""); };
 
   return (
     <>
       <section className="hero">
         <h1>Find your university in Prague</h1>
-        <p className="mut lead">{all.length} universities. Search, filter and compare to find your match.</p>
+        <p className="mut lead">
+          {loadedOnce ? `${result.total} ${result.total === 1 ? "university" : "universities"}` : "Loading universities…"}
+          {loading && loadedOnce && <span className="mut"> · updating…</span>}
+          {result.fromMock && <span className="mut"> · offline data (backend unavailable, only search, type and category filters apply)</span>}
+        </p>
 
-        {/* MAIN ROW - Always visible */}
-        <div className="filters-main" style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end', marginTop: 20 }}>
-          {/* Search input */}
+        <div className="filters-main" style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-end", marginTop: 20 }}>
           <div className="grow" style={{ minWidth: 260, flex: 1 }}>
             <label className="lbl" htmlFor="search">Search</label>
-            <input className="inp" id="search" placeholder="University, abbreviation or faculty" value={f.search} onChange={handleSearch} />
+            <input className="inp" id="search" placeholder="University, faculty or program" autoComplete="off"
+              value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
           </div>
+          <Select id="sortBy" label="Sort By" width={220} value={f.sortBy} options={SORT_OPTIONS} onChange={(v) => setFilter("sortBy", v)} />
+          <Select id="type" label="Institution Type" value={f.type} options={TYPE_OPTIONS} onChange={(v) => setFilter("type", v)} />
+          <Select id="category" label="University Category" width={200} value={f.category} options={CATEGORY_OPTIONS} onChange={(v) => setFilter("category", v)} />
+          <Select id="fieldOfStudy" label="Field of Study" width={220} value={f.fieldOfStudy} options={FIELD_OF_STUDY_OPTIONS} onChange={(v) => setFilter("fieldOfStudy", v)} />
+          <Select id="language" label="Language" value={f.language} options={LANGUAGE_OPTIONS} onChange={(v) => setFilter("language", v)} />
+          <Select id="degree" label="Degree Level" width={160} value={f.degree} options={DEGREE_OPTIONS} onChange={(v) => setFilter("degree", v)} />
 
-          {/* Sort By dropdown */}
-          <div style={{ width: 220 }}>
-            <label className="lbl" htmlFor="sortBy">Sort By</label>
-            <select className="inp" id="sortBy" value={f.sortBy} onChange={handleSort}>
-              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
-          {/* Primary filter dropdowns */}
-          <div style={{ width: 180 }}>
-            <label className="lbl" htmlFor="type">Institution Type</label>
-            <select className="inp" id="type" value={f.type} onChange={e => setFilter('type', e.target.value)}>
-              <option value="">All</option>
-              {types.map(x => <option key={x} value={x}>{x}</option>)}
-            </select>
-          </div>
-
-          <div style={{ width: 200 }}>
-            <label className="lbl" htmlFor="field">University Category</label>
-            <select className="inp" id="field" value={f.field} onChange={e => setFilter('field', e.target.value)}>
-              <option value="">All</option>
-              {fields.map(x => <option key={x} value={x}>{x}</option>)}
-            </select>
-          </div>
-
-          <div style={{ width: 220 }}>
-            <label className="lbl" htmlFor="fieldOfStudy">Field of Study</label>
-            <select className="inp" id="fieldOfStudy" value={f.fieldOfStudy} onChange={e => setFilter('fieldOfStudy', e.target.value)}>
-              {FIELD_OF_STUDY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
-          <div style={{ width: 180 }}>
-            <label className="lbl" htmlFor="language">Language</label>
-            <select className="inp" id="language" value={f.language} onChange={e => setFilter('language', e.target.value)}>
-              {LANGUAGE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
-          <div style={{ width: 160 }}>
-            <label className="lbl" htmlFor="degree">Degree Level</label>
-            <select className="inp" id="degree" value={f.degree} onChange={e => setFilter('degree', e.target.value)}>
-              {DEGREE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
-          {/* More Filters toggle + Reset */}
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginLeft: 'auto' }}>
-            <button
-              className={`btn ${showAdvanced ? 'primary' : 'btn2'}`}
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              style={{ minWidth: 140 }}
-            >
-              {showAdvanced ? '▲ Fewer Filters' : `▼ More Filters${totalActiveFilters > 0 ? ` (${totalActiveFilters})` : ''}`}
+          <div style={{ display: "flex", gap: 12, alignItems: "flex-end", marginLeft: "auto" }}>
+            <button className={`btn ${showAdvanced ? "primary" : "btn2"}`} type="button" onClick={() => setShowAdvanced((s) => !s)} style={{ minWidth: 140 }}>
+              {showAdvanced ? "▲ Fewer Filters" : `▼ More Filters${advancedCount ? ` (${advancedCount})` : ""}`}
             </button>
-            {totalActiveFilters > 0 && (
-              <button className="btn btn2" type="button" onClick={resetAll}>
-                Reset All
-              </button>
-            )}
+            {activeCount > 0 && <button className="btn btn2" type="button" onClick={resetAll}>Reset All</button>}
           </div>
         </div>
 
-        {/* ADVANCED FILTERS DRAWER */}
         {showAdvanced && (
-          <div className="filters-advanced card accent" style={{ marginTop: 20, padding: 20, animation: 'slideDown 0.2s ease' }}>
-            <h3 style={{ marginBottom: 16, color: '#1B2A6B' }}>Advanced Filters</h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-end' }}>
-              {/* Max Tuition Fee */}
+          <div className="filters-advanced card accent" style={{ marginTop: 20, padding: 20 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-end" }}>
               <div className="grow" style={{ minWidth: 200 }}>
                 <label className="lbl" htmlFor="maxFee">Max Tuition Fee (€/year)</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <input
-                    className="inp"
-                    id="maxFee"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={maxFeeInput}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (val === '' || /^\d+$/.test(val)) {
-                        setMaxFeeInput(val);
-                      }
-                    }}
-                    placeholder="e.g. 5000"
-                    style={{ flex: 1, width: 'auto' }}
-                  />
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={f.maxFee === 0}
-                      onChange={e => {
-                        setFilter('maxFee', e.target.checked ? 0 : '');
-                        setMaxFeeInput(e.target.checked ? '0' : '');
-                      }}
-                    />
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <input className="inp" id="maxFee" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                    value={maxFeeInput} placeholder="e.g. 5000" style={{ flex: 1, width: "auto" }}
+                    onChange={(e) => setMaxFeeInput(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, cursor: "pointer" }}>
+                    <input type="checkbox" checked={maxFeeInput === "0"} onChange={(e) => setMaxFeeInput(e.target.checked ? "0" : "")} />
                     Free only (0 €)
                   </label>
                 </div>
               </div>
-
-              {/* Field of Study */}
-              <div style={{ width: 220 }}>
-                <label className="lbl" htmlFor="fieldOfStudyAdv">Field of Study</label>
-                <select className="inp" id="fieldOfStudyAdv" value={f.fieldOfStudy} onChange={e => setFilter('fieldOfStudy', e.target.value)}>
-                  {FIELD_OF_STUDY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
-
-              {/* Study Mode */}
-              <div style={{ width: 180 }}>
-                <label className="lbl" htmlFor="studyMode">Study Mode</label>
-                <select className="inp" id="studyMode" value={f.studyMode} onChange={e => setFilter('studyMode', e.target.value)}>
-                  {STUDY_MODE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
-
-              {/* Minimum Rating */}
-              <div style={{ width: 180 }}>
-                <label className="lbl" htmlFor="minRating">Min Rating (★)</label>
-                <select className="inp" id="minRating" value={f.minRating} onChange={e => setFilter('minRating', e.target.value ? Number(e.target.value) : '')}>
-                  <option value="">Any</option>
-                  <option value={4.5}>4.5+</option>
-                  <option value={4}>4.0+</option>
-                  <option value={3.5}>3.5+</option>
-                  <option value={3}>3.0+</option>
-                </select>
-              </div>
+              <Select id="studyMode" label="Study Mode" width={200} value={f.studyMode} options={STUDY_MODE_OPTIONS} onChange={(v) => setFilter("studyMode", v)} />
+              <Select id="minRating" label="Min Rating (★)" value={f.minRating} options={RATING_OPTIONS} onChange={(v) => setFilter("minRating", v)} />
             </div>
           </div>
         )}
       </section>
 
-      <main className="wrap layout">
-        <aside className="card accent filters" style={{ marginTop: 20 }}>
-          <h2>Quick Stats</h2>
-          <p className="mut" style={{ fontSize: 14 }}>
-            <b>{types.length}</b> institution types · <b>{fields.length}</b> fields · <b>{languages.length}</b> languages
-          </p>
-          {totalActiveFilters > 0 && (
-            <button className="btn btn2 full" type="button" onClick={resetAll} style={{ marginTop: 12 }}>
-              Clear all {totalActiveFilters} filters
-            </button>
-          )}
-        </aside>
-
-        {all.length ? (
-          <div className="grid3 grow">{all.map(u => <UniversityCard key={u.id} uni={u} />)}</div>
+      <main className="wrap" style={{ opacity: loading && loadedOnce ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={loading}>
+        {!loadedOnce ? (
+          <p className="mut">Loading universities…</p>
+        ) : result.items.length ? (
+          <div className="grid3">{result.items.map((u) => <UniversityCard key={u.id} uni={u} />)}</div>
         ) : (
-          <div className="card grow empty">
+          <div className="card empty">
             <h2>No universities match your filters</h2>
             <p className="mut">Try a different search or reset the filters.</p>
             <button className="btn" type="button" onClick={resetAll}>Reset filters</button>
           </div>
         )}
       </main>
-
-      <style jsx>{`
-        @keyframes slideDown {
-          from { opacity: 0; transform: translateY(-8px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .filters-main {
-          background: var(--card, #fff);
-          border: 1px solid var(--border, #e5e7eb);
-          border-radius: 12px;
-          padding: 20px;
-        }
-        .filters-advanced {
-          border-color: #2F6FED;
-        }
-      `}</style>
     </>
   );
 }
