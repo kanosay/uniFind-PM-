@@ -14,82 +14,50 @@ const mockUniversities = raw.universities.map((u, i) => ({
   has_faculties: u.has_faculties,
 }));
 
+// UI filter keys → backend query params (GET /university/list).
+const LIST_PARAMS = {
+  search: "q", type: "type", category: "category", fieldOfStudy: "fieldOfStudy", language: "language",
+  degree: "degree", studyMode: "studyMode", maxFee: "maxFee", minRating: "minRating", sortBy: "sort",
+};
+
+const toCard = (u) => ({
+  ...u,
+  unit_count: u.unitCount ?? u.unit_count,
+  unitLabel: u.category === "University-type" || u.has_faculties ? "faculties" : "units",
+  has_faculties: u.category === "University-type" || !!u.has_faculties,
+});
+
+/** Offline fallback: filter the bundled JSON (university-level fields only). */
+function mockList(filters) {
+  const q = filters.search?.toLowerCase();
+  const items = mockUniversities.filter((u) =>
+    (!q || u.name.toLowerCase().includes(q) || u.abbreviation?.toLowerCase().includes(q) ||
+      u.faculties?.some((f) => f.name.toLowerCase().includes(q))) &&
+    (!filters.type || u.type === filters.type) &&
+    (!filters.category || u.category === filters.category));
+  return { items: items.map(toCard), total: items.length, fromMock: true };
+}
+
 /**
- * Fetch universities from backend API with optional filters.
- * Falls back to mock data if backend is unavailable.
- * Supports: q, type, category (field), city, major, language, degree, studyMode, maxFee, minRating, entranceExam, sort, order, page, pageSize
+ * List universities. Returns { items, total, fromMock }.
+ * Pass { signal } to cancel; an aborted request rejects with AbortError (no mock fallback).
  */
-export const getUniversities = async (filters = {}) => {
+export const getUniversities = async (filters = {}, { signal } = {}) => {
+  const params = new URLSearchParams();
+  for (const [key, param] of Object.entries(LIST_PARAMS)) {
+    const v = filters[key];
+    if (v !== undefined && v !== null && v !== "") params.append(param, v);
+  }
   try {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        // Map frontend param names to backend
-        const backendKey = key === 'field' ? 'category' :
-                           key === 'sortBy' ? 'sort' :
-                           key === 'maxFee' ? 'maxFee' :
-                           key === 'minRating' ? 'minRating' :
-                           key === 'entranceExam' ? 'entranceExam' :
-                           key === 'studyMode' ? 'studyMode' :
-                           key === 'language' ? 'language' :
-                           key === 'degree' ? 'degree' :
-                           key === 'type' ? 'type' :
-                           key === 'city' ? 'city' :
-                           key === 'major' ? 'major' :
-                           key === 'fieldOfStudy' ? 'fieldOfStudy' :
-                           key === 'search' ? 'q' : key;
-        params.append(backendKey, value);
-      }
-    });
-    const url = `${API_BASE}/university/list${params.toString() ? `?${params}` : ''}`;
-    const res = await fetch(url);
+    const qs = params.toString(); // not params.size: unsupported before Safari 17 / Chrome 113 (would drop every filter)
+    const res = await fetch(`${API_BASE}/university/list${qs ? `?${qs}` : ""}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    // Transform backend response to match frontend expectations
-    return data.items.map(u => ({
-      ...u,
-      unit_count: u.unitCount,
-      unitLabel: u.type === 'University-type' ? "faculties" : "units",
-      has_faculties: u.type === 'University-type',
-    }));
+    return { items: data.items.map(toCard), total: data.total, fromMock: false };
   } catch (err) {
-    console.warn('Backend unavailable, using mock data:', err.message);
-    // Client-side fallback filtering for mock data
-    let list = [...mockUniversities];
-    if (filters.search) {
-      const q = filters.search.toLowerCase();
-      list = list.filter(u => u.name.toLowerCase().includes(q) ||
-        u.abbreviation?.toLowerCase().includes(q) ||
-        u.faculties?.some(f => f.name.toLowerCase().includes(q)));
-    }
-    if (filters.type && filters.type !== 'All') list = list.filter(u => u.type === filters.type);
-    if ((filters.field || filters.category) && filters.field !== 'All' && filters.category !== 'All') {
-      const val = filters.field || filters.category;
-      list = list.filter(u => u.category === val);
-    }
-    if (filters.fieldOfStudy) list = list.filter(u => u.majors?.some(m => m.field_of_study?.toLowerCase() === filters.fieldOfStudy.toLowerCase()));
-    if (filters.language) list = list.filter(u => u.majors?.some(m => m.language?.toLowerCase() === filters.language.toLowerCase()));
-    if (filters.degree) list = list.filter(u => u.majors?.some(m => m.degree_level?.toLowerCase() === filters.degree.toLowerCase()));
-    if (filters.studyMode) list = list.filter(u => u.majors?.some(m => m.study_mode?.toLowerCase() === filters.studyMode.toLowerCase()));
-    if (filters.maxFee !== undefined) list = list.filter(u => u.majors?.some(m => (m.tuition_fee_eur ?? 0) <= filters.maxFee));
-    if (filters.entranceExam) list = list.filter(u => u.majors?.some(m => m.entrance_exam?.toLowerCase() === filters.entranceExam.toLowerCase()));
-    if (filters.minRating !== undefined) list = list.filter(u => (u.averageRating ?? 0) >= filters.minRating);
-
-    // Sort
-    if (filters.sortBy) {
-      const dir = filters.order === 'desc' ? -1 : 1;
-      switch (filters.sortBy) {
-        case 'name': case 'name_asc': list.sort((a,b) => dir * a.name.localeCompare(b.name)); break;
-        case 'name_desc': list.sort((a,b) => -dir * a.name.localeCompare(b.name)); break;
-        case 'units': list.sort((a,b) => dir * (b.unit_count - a.unit_count)); break;
-        case 'units_desc': list.sort((a,b) => -dir * (b.unit_count - a.unit_count)); break;
-        case 'rating': list.sort((a,b) => dir * ((b.averageRating ?? 0) - (a.averageRating ?? 0))); break;
-        case 'rating_desc': list.sort((a,b) => -dir * ((b.averageRating ?? 0) - (a.averageRating ?? 0))); break;
-        case 'ranking': list.sort((a,b) => dir * ((a.bestGlobalRank ?? 9999) - (b.bestGlobalRank ?? 9999))); break;
-        case 'fee_asc': list.sort((a,b) => dir * ((a.minTuitionFee ?? 99999) - (b.minTuitionFee ?? 99999))); break;
-      }
-    }
-    return list;
+    if (err.name === "AbortError") throw err;
+    console.warn("Backend unavailable, using bundled data:", err.message);
+    return mockList(filters);
   }
 };
 
@@ -207,9 +175,9 @@ export const checkFavorite = async (universityId) => {
 /**
  * Get all favorite universities for current user
  */
-export const getFavorites = async () => {
-  const res = await fetch(`${API_BASE}/university/favorites`, {
-    headers: getAuthHeaders()
+export const getFavorites = async ({ signal } = {}) => {
+  const res = await fetch(`${API_BASE}/university/favorites?pageSize=50`, {
+    headers: getAuthHeaders(), signal
   });
   if (res.status === 401) throw new Error('UNAUTHORIZED');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -86,3 +86,12 @@ h1{margin:0 0 8px;font-size:34px;font-weight:800;color:#1B2A6B}h2{margin:0 0 12p
 /* Favorite button saved state */
 .btn.saved{background:#28A745}
 .btn.saved:hover{background:#218838;box-shadow:0 4px 12px rgba(40,167,69,.35)}
+
+/* University list filter bar */
+.filters-main{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:20px}
+.filters-advanced{border-color:#2F6FED;animation:slideDown .2s ease}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.filters-advanced{animation:none}}
+.btn.active{background:#28A745}
+.btn.active:hover{background:#218838}
+.badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:#28A745;color:#fff;font-size:12px;line-height:18px;text-align:center}

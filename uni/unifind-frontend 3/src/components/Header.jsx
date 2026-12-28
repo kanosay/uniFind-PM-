@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
+import { useSaved } from "../SavedContext.jsx";
 import AuthModal from "./AuthModal.jsx";
 
 export default function Header() {
@@ -8,6 +9,7 @@ export default function Header() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const navigate = useNavigate();
+  const { count } = useSaved();
 
   const handleLogout = () => {
     logout();
@@ -21,6 +23,9 @@ export default function Header() {
         <NavLink to="/" end>Universities</NavLink>
         <NavLink to="/test">Major Test</NavLink>
         <NavLink to="/compare">Compare</NavLink>
+        <NavLink to="/saved" aria-label={count ? `Saved, ${count} universities` : "Saved"}>
+          Saved{count > 0 && <span className="badge" aria-hidden="true">{count}</span>}
+        </NavLink>
         {/* TODO: Major finder and Blog pages */}
       </nav>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

@@ -134,6 +134,15 @@ The career test uses a tag-based scoring system:
   - Backend has constraint: 1 review per user per university (schema line 91)
   - Consider: Add edit/delete functionality or change-of-mind flow
 
+## Fixed on branch fix/audit-auth-seed-filters (2026-12-27)
+
+- Auth: Google login no longer returns `passwordHash`; Google-only accounts get a clear message on password login; CORS accepts a comma-separated `CORS_ORIGIN` and any localhost port in development; `AuthContext` keeps the token in state and only drops it on 401/403.
+- Seed: `db/enrichment.js` holds deterministic rules (no randomness). Programs come from faculty names. The doctoral level is stored as `Doctoral` (schema CHECK constraint); the API shows `PhD` and the list filter accepts both. PhD only at the 11 accredited universities.
+- List API: `q` matches faculty and major names, `minRating` is counted in `total`, sort directions fixed, default `pageSize` is 100, the `field` alias was removed (use `fieldOfStudy` / `category`).
+- List page: inputs stay mounted while loading, search and fee are debounced, stale requests are aborted, the header shows the server total.
+- Fees: `FEES` in `db/enrichment.js` holds published 2025/26 tuition per university (CZK at ~24.5 CZK/EUR), with per-faculty overrides; schools without a published price list are marked `estimate` and their university note says so. Cards show the fee range.
+- Removed: `uni/__MACOSX/`, root `unifind_database.sql`, `verify_seed.js`, `scripts/diagnose.js`, `setup-career-test.*`, old status docs (setup now lives in README "Running locally").
+
 ## Data Sources
 
 - **Prague Universities**: MŠMT (Ministry of Education) register, as of 2026-11-11

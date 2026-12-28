@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { getUniversities, getReviews, averageRating } from "../api.js";
+import { getUniversities } from "../api.js";
 import { useCompare } from "../CompareContext.jsx";
 
 export default function Compare() {
   const { slots, setSlot } = useCompare();
   const [all, setAll] = useState([]);
-  useEffect(() => { getUniversities().then(setAll); }, []);
+  useEffect(() => { getUniversities().then((r) => setAll(r.items)); }, []);
   const find = (id) => all.find((u) => String(u.id) === id);
 
   const rows = [
@@ -14,7 +14,7 @@ export default function Compare() {
     ["Faculties / units", (u) => `${u.unit_count} ${u.unitLabel}`],
     ["Address", (u) => u.address],
     ["Website", (u) => u.website.replace(/^https?:\/\//, "")],
-    ["Student rating", (u) => { const a = averageRating(getReviews(u.id)); return a ? `★ ${a.toFixed(1)}` : "No ratings yet"; }],
+    ["Student rating", (u) => (u.averageRating != null ? `★ ${Number(u.averageRating).toFixed(1)}` : "No ratings yet")],
   ];
 
   return (

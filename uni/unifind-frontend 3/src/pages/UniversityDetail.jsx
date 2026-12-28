@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { getUniversity, getReviews, postReview, averageRating, addFavorite, removeFavorite, checkFavorite } from "../api.js";
-import { useCompare } from "../CompareContext.jsx";
+import { getUniversity, getReviews, postReview, averageRating } from "../api.js";
+import CompareButton from "../components/CompareButton.jsx";
+import { groupUnits } from "../lib/unitGroups.js";
 import { useAuth } from "../AuthContext.jsx";
+import { useSaved } from "../SavedContext.jsx";
 
 export default function UniversityDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { add } = useCompare();
   const { isAuthenticated, isStudent, login } = useAuth();
   const [uni, setUni] = useState(undefined); // undefined = loading, null = not found
   const [reviews, setReviews] = useState([]);
   const [form, setForm] = useState({ rating: 5, text: "" });
   const [msg, setMsg] = useState("");
-  const [isFavorite, setIsFavorite] = useState(false);
+  const { isSaved, toggle } = useSaved();
+  const isFavorite = uni ? isSaved(uni.id) : false;
   const [favLoading, setFavLoading] = useState(false);
 
   useEffect(() => {
@@ -22,25 +24,12 @@ export default function UniversityDetail() {
       if (u) {
         const reviewsData = await getReviews(u.id);
         setReviews(reviewsData);
-        // Check favorite status if authenticated
-        if (isStudent) {
-          try {
-            const { isFavorite: fav } = await checkFavorite(u.id);
-            setIsFavorite(fav);
-          } catch (err) {
-            console.warn('Failed to check favorite status:', err);
-          }
-        }
       }
     });
   }, [id, isStudent]);
 
   // Group faculties/units by their type (Faculty, Department, Studio...)
-  const groups = useMemo(() => {
-    const g = {};
-    (uni?.faculties ?? []).forEach((x) => (g[x.unit_type] ??= []).push(x));
-    return Object.entries(g);
-  }, [uni]);
+  const groups = useMemo(() => groupUnits(uni?.faculties ?? []), [uni]);
 
   // Group majors by faculty for display with new attributes
   const majorsByFaculty = useMemo(() => {
@@ -89,15 +78,8 @@ export default function UniversityDetail() {
     }
     setFavLoading(true);
     try {
-      if (isFavorite) {
-        await removeFavorite(uni.id);
-        setIsFavorite(false);
-        setMsg("Removed from saved universities.");
-      } else {
-        await addFavorite(uni.id);
-        setIsFavorite(true);
-        setMsg("Saved to your universities!");
-      }
+      const saved = await toggle(uni.id);
+      setMsg(saved ? "Saved to your universities!" : "Removed from saved universities.");
     } catch (err) {
       if (err.message === 'UNAUTHORIZED') {
         setMsg("Please log in to save universities.");
@@ -111,9 +93,9 @@ export default function UniversityDetail() {
 
   const renderMajorTags = (major) => (
     <span className="major-tags" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-      {major.field_of_study && (
+      {major.fieldOfStudy && (
         <span className="tag tag-sm" style={{ background: '#e0e7ff', color: '#1B2A6B', fontSize: 11, padding: '2px 8px' }}>
-          {major.field_of_study}
+          {major.fieldOfStudy}
         </span>
       )}
       {major.language && (
@@ -121,14 +103,14 @@ export default function UniversityDetail() {
           {major.language}
         </span>
       )}
-      {major.degree_level && (
+      {major.degreeLevel && (
         <span className="tag tag-sm" style={{ background: '#fef3c7', color: '#92400e', fontSize: 11, padding: '2px 8px' }}>
-          {major.degree_level}
+          {major.degreeLevel}
         </span>
       )}
-      {major.study_mode && (
+      {major.studyMode && (
         <span className="tag tag-sm" style={{ background: '#fce7f3', color: '#9d174d', fontSize: 11, padding: '2px 8px' }}>
-          {major.study_mode}
+          {major.studyMode}
         </span>
       )}
       {major.tuitionFeeEur !== undefined && major.tuitionFeeEur !== null && (
@@ -166,9 +148,9 @@ export default function UniversityDetail() {
 
           <section className="card accent">
             <h2>{uni.has_faculties ? "Faculties" : "Departments and programmes"}</h2>
-            {groups.map(([type, items]) => (
-              <div key={type} style={{ marginBottom: 14 }}>
-                <p className="mut" style={{ margin: "8px 0" }}><b>{type} ({items.length})</b></p>
+            {groups.map(([label, items]) => (
+              <div key={label} style={{ marginBottom: 14 }}>
+                <p className="mut" style={{ margin: "8px 0" }}><b>{label} ({items.length})</b></p>
                 <ul className="units">
                   {items.map((x) => (
                     <li key={x.name}>{x.name}{x.abbreviation ? ` (${x.abbreviation})` : ""}{x.city !== "Prague" ? ` – ${x.city}` : ""}</li>
@@ -238,18 +220,7 @@ export default function UniversityDetail() {
             {isFavorite ? '★ Saved' : '☆ Save'}
           </button>
 
-          <Link
-            className="btn btn3 full center"
-            to="/compare"
-            onClick={(e) => {
-              e.preventDefault();
-              add(uni.id);
-              window.location.href = "/compare";
-            }}
-            style={{ marginTop: 12 }}
-          >
-            Add to compare
-          </Link>
+          <CompareButton uniId={uni.id} style={{ marginTop: 12 }} />
         </aside>
       </main>
     </>

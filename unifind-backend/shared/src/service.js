@@ -1,7 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { config } from './config.js';
+import { config, corsOptions } from './config.js';
 import { pool } from './db.js';
 import { errorHandler, notFoundHandler } from './errors.js';
 
@@ -14,7 +14,7 @@ export function bootstrapService({ name, port, routes }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: config.corsOrigin }));
+  app.use(cors(corsOptions));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {

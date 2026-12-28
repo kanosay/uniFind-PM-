@@ -9,9 +9,9 @@ import * as favDao from './dao/favoriteDao.js';
 export const router = Router();
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-// GET /university/list?q&type&category&field&city&major&language&degree&studyMode&maxFee&minRating&entranceExam&sort&order&page&pageSize
+// GET /university/list?q&type&category&fieldOfStudy&city&major&language&degree&studyMode&maxFee&minRating&entranceExam&sort&order&page&pageSize
 router.get('/list', async (req, res) => {
-  const { page, pageSize, offset } = parsePaging(req.query);
+  const { page, pageSize, offset } = parsePaging(req.query, { defaultSize: 100 });
   const sort = str(req.query.sort) ?? 'name';
   if (!dao.isValidSort(sort)) throw badRequest('sort must be one of: name, name_asc, name_desc, units, units_desc, rating, rating_desc, ranking, fee_asc');
   let maxFee;
@@ -27,7 +27,7 @@ router.get('/list', async (req, res) => {
   const { items, total } = await dao.list({
     q: str(req.query.q),
     type: str(req.query.type),
-    category: str(req.query.category) ?? str(req.query.field), // alias 'field' for category
+    category: str(req.query.category),
     city: str(req.query.city),
     major: str(req.query.major),
     language: str(req.query.language),
@@ -36,7 +36,7 @@ router.get('/list', async (req, res) => {
     maxFee,
     minRating,
     entranceExam: str(req.query.entranceExam),
-    fieldOfStudy: str(req.query.fieldOfStudy) ?? str(req.query.field), // alias 'field' for fieldOfStudy
+    fieldOfStudy: str(req.query.fieldOfStudy),
     sort, order: str(req.query.order), limit: pageSize, offset,
   });
   // Empty array + total 0 => the UI shows the "No matching universities" state (PBS 10.4).
@@ -60,12 +60,6 @@ router.get('/compare', async (req, res) => {
   res.json({ items });
 });
 
-// GET /university/:id
-router.get('/:id', async (req, res) => {
-  const university = await dao.getById(parseId(req.params.id));
-  if (!university) throw notFound('University not found');
-  res.json(university);
-});
 
 // ───────────── Favorites (require authentication) ─────────────
 
@@ -97,4 +91,12 @@ router.get('/favorites/:universityId/check', authenticate, async (req, res) => {
   const universityId = parseId(req.params.universityId);
   const isFav = await favDao.isFavorite(req.user.id, universityId);
   res.json({ isFavorite: isFav });
+});
+
+// Registered last: a bare /:id would otherwise swallow /favorites (GET /favorites returned 400).
+// GET /university/:id
+router.get('/:id', async (req, res) => {
+  const university = await dao.getById(parseId(req.params.id));
+  if (!university) throw notFound('University not found');
+  res.json(university);
 });

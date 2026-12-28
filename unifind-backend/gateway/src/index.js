@@ -2,7 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { createProxyMiddleware } from 'http-proxy-middleware';
-import { config, serviceUrls } from '@unifind/shared/config';
+import { config, corsOptions, serviceUrls } from '@unifind/shared/config';
 import { errorHandler, notFoundHandler } from '@unifind/shared/errors';
 
 /**
@@ -22,7 +22,7 @@ const routes = [
 const app = express();
 app.disable('x-powered-by');
 app.use(helmet());
-app.use(cors({ origin: config.corsOrigin }));
+app.use(cors(corsOptions));
 
 // Aggregated health of the whole backend.
 app.get('/api/health', async (_req, res) => {

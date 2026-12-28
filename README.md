@@ -74,8 +74,8 @@ unifind-backend/
 │   └── test-service/
 │       └── src/
 │           └── routes.js                [MODIFIED] implemented endpoints
-├── setup-career-test.sh                 [NEW] bash setup script
-└── setup-career-test.ps1                [NEW] PowerShell setup script
+├── db/enrichment.js                     deterministic program/fee/degree rules used by seed.js
+└── docker-compose.yml                   PostgreSQL 16 for local development
 ```
 
 ### Frontend Files
@@ -94,37 +94,73 @@ uni/unifind-frontend 3/
 ### Documentation Files
 ```
 Ufind/
-├── QUICKSTART.md                        [NEW] setup guide
-└── README.md                            [THIS FILE]
+├── README.md                            [THIS FILE] overview + how to run
+├── CLAUDE.md                            project context and open issues
+├── TASKS.md                             backlog
+└── docs/superpowers/                    design specs and implementation plans
 ```
 
-## Setup Instructions
+## Running locally
 
-### Quick Setup (Windows)
-```powershell
-cd C:\Users\olegk\Desktop\Ufind\unifind-backend
-.\setup-career-test.ps1
-```
+### Prerequisites
+- Node.js 20+
+- PostgreSQL 16 (Docker is easiest)
 
-### Manual Setup
+### 1. Database
 ```bash
-# 1. Backend
+cd unifind-backend
+docker compose up -d          # PostgreSQL 16 on localhost:5432 (db/user/password: unifind)
+```
+
+### 2. Environment
+Copy `unifind-backend/.env.example` to `unifind-backend/.env` and adjust:
+```env
+NODE_ENV=development
+DATABASE_URL=postgres://unifind:unifind@localhost:5432/unifind
+JWT_SECRET=change-me
+CORS_ORIGIN=http://localhost:5173      # comma-separated list; in development any localhost port is allowed
+ADMIN_EMAIL=admin@unifind.local        # optional: admin account created by db:seed
+ADMIN_PASSWORD=change-me
+# GOOGLE_CLIENT_ID: enables Google sign-in (tokens are verified with Google). Leave it empty if you don't use Google.
+# ALLOW_MOCK_GOOGLE=true: local testing only, accepts UNVERIFIED Google tokens when GOOGLE_CLIENT_ID is empty. Never set it on a shared server.
+```
+Frontend (`uni/unifind-frontend 3/.env`, optional):
+```env
+VITE_API_BASE_URL=http://localhost:3000/api
+VITE_GOOGLE_CLIENT_ID=...             # optional, enables the Google button
+```
+
+### 3. Backend
+```bash
 cd unifind-backend
 npm install
-npm run db:migrate
-npm run db:seed
-npm start
-
-# 2. Frontend (new terminal)
-cd "uni/unifind-frontend 3"
-npm install
-npm run dev
+npm run db:migrate      # apply db/migrations
+npm run db:seed         # 26 universities, faculties, ~900 programs, 15 test questions. Same data every run; WIPES universities, programs, reviews and favorites
+npm run dev             # gateway :3000 + services :3001–3006, restarts on file changes
 ```
 
-### Access
-- Frontend: http://localhost:5173
-- Backend: http://localhost:3000
-- Test: http://localhost:5173/test
+### 4. Frontend
+```bash
+cd "uni/unifind-frontend 3"
+npm install
+npm run dev             # http://localhost:5173
+npm run build           # production build in dist/
+```
+
+### 5. Tests
+```bash
+cd unifind-backend
+node --test test/enrichment.test.js test/config.test.js test/google.test.js   # no DB needed
+node --test test/seed.invariants.test.js                    # needs a seeded DB
+npm test                                                    # needs the running stack (BASE_URL, default http://localhost:3000) started with ALLOW_MOCK_GOOGLE=true and no GOOGLE_CLIENT_ID
+```
+
+### Ports
+| Service | Port |
+|---|---|
+| Frontend (Vite) | 5173 |
+| API gateway | 3000 |
+| auth / university / rating / test / blog / audit | 3001 / 3002 / 3003 / 3004 / 3005 / 3006 |
 
 ## Verification Checklist
 
@@ -286,8 +322,8 @@ Before deploying to production:
 ## Contact & Support
 
 For questions or issues:
-- Review `CAREER_TEST_IMPLEMENTATION.md` for technical details
-- Check `QUICKSTART.md` for setup troubleshooting
+- See `CLAUDE.md` for project context and known issues
+- See **Running locally** above for setup
 - Inspect `db/migrations/001_init.sql` for schema reference
 
 ---
