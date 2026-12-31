@@ -2,13 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
 import { useSaved } from "../SavedContext.jsx";
-import AuthModal from "../components/AuthModal.jsx";
 import CompareButton from "../components/CompareButton.jsx";
 
 export default function Saved() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading: authLoading, openAuth, logout } = useAuth();
   const { items, loading, error, toggle, refresh } = useSaved();
-  const [showLogin, setShowLogin] = useState(false);
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState("");
 
@@ -16,7 +14,10 @@ export default function Saved() {
     setBusy(u.id);
     setMsg("");
     try { await toggle(u.id); setMsg(`Removed ${u.name}.`); }
-    catch { setMsg("Couldn't remove it. Try again."); }
+    catch (err) {
+      if (err.status === 401) { logout(); openAuth("login"); }
+      else setMsg("Couldn't remove it. Try again.");
+    }
     finally { setBusy(null); }
   };
 
@@ -27,11 +28,12 @@ export default function Saved() {
         <p className="mut lead">Your shortlist. Open one, compare up to three, or remove it.</p>
       </section>
       <main className="wrap">
-        {!isAuthenticated ? (
+        {authLoading ? (
+          <p className="mut">Loading…</p>
+        ) : !isAuthenticated ? (
           <section className="card center" style={{ textAlign: "center", padding: 32 }}>
             <p>Log in to see your saved universities.</p>
-            <button className="btn" type="button" onClick={() => setShowLogin(true)}>Log in</button>
-            <AuthModal isOpen={showLogin} onClose={() => setShowLogin(false)} initialMode="login" />
+            <button className="btn" type="button" onClick={() => openAuth("login")}>Log in</button>
           </section>
         ) : error ? (
           <section className="card" role="alert">

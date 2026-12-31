@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { getUniversity, getReviews, postReview, averageRating } from "../api.js";
 import CompareButton from "../components/CompareButton.jsx";
 import { groupUnits } from "../lib/unitGroups.js";
@@ -8,25 +8,59 @@ import { useSaved } from "../SavedContext.jsx";
 
 export default function UniversityDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const { isAuthenticated, isStudent, login } = useAuth();
+  const { user, loading: authLoading, isAuthenticated, openAuth, logout } = useAuth();
   const [uni, setUni] = useState(undefined); // undefined = loading, null = not found
+  const [loadError, setLoadError] = useState(false);
   const [reviews, setReviews] = useState([]);
+  const [reviewsError, setReviewsError] = useState(false);
   const [form, setForm] = useState({ rating: 5, text: "" });
   const [msg, setMsg] = useState("");
+  const [saveMsg, setSaveMsg] = useState("");
+  const [expired, setExpired] = useState(false);
+  const [posting, setPosting] = useState(false);
   const { isSaved, toggle } = useSaved();
   const isFavorite = uni ? isSaved(uni.id) : false;
   const [favLoading, setFavLoading] = useState(false);
+  const gen = useRef(0); // late responses for a previously opened university are ignored
+
+  const load = useCallback(async () => {
+    const mine = ++gen.current;
+    setLoadError(false);
+    let u;
+    try { u = await getUniversity(id); }
+    catch { if (mine === gen.current) setLoadError(true); return; }
+    if (mine !== gen.current) return;
+    setUni(u);
+    if (!u) return;
+    try {
+      const items = await getReviews(u.id);
+      if (mine === gen.current) { setReviews(items); setReviewsError(false); }
+    } catch {
+      if (mine === gen.current) setReviewsError(true);
+    }
+  }, [id]);
 
   useEffect(() => {
-    getUniversity(id).then(async (u) => {
-      setUni(u);
-      if (u) {
-        const reviewsData = await getReviews(u.id);
-        setReviews(reviewsData);
-      }
-    });
-  }, [id, isStudent]);
+    setUni(undefined);
+    setReviews([]);
+    setReviewsError(false);
+    load();
+  }, [load]);
+
+  // A draft or status message never carries over to another university or account.
+  useEffect(() => {
+    setForm({ rating: 5, text: "" });
+    setMsg("");
+    setSaveMsg("");
+    if (user) setExpired(false);
+  }, [id, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The server rejected the token: end the session and ask to log in again.
+  const sessionExpired = () => {
+    logout();
+    setExpired(true);
+    openAuth("login");
+  };
 
   // Group faculties/units by their type (Faculty, Department, Studio...)
   const groups = useMemo(() => groupUnits(uni?.faculties ?? []), [uni]);
@@ -42,50 +76,50 @@ export default function UniversityDetail() {
     return Object.entries(g);
   }, [uni]);
 
+  if (loadError) {
+    return (
+      <main className="wrap">
+        <div className="card accent empty" role="alert">
+          <h2>Couldn't load this university</h2>
+          <p className="mut">The server is unavailable. Please try again.</p>
+          <button className="btn" type="button" onClick={load}>Try again</button>
+        </div>
+      </main>
+    );
+  }
   if (uni === undefined) return <main className="wrap"><p>Loading…</p></main>;
   if (uni === null) return <main className="wrap"><h1>University not found</h1><Link to="/">Back to list</Link></main>;
 
   const avg = uni.averageRating ?? averageRating(reviews);
-  const reviewCount = uni.reviewCount ?? reviews.length;
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.text.trim()) { setMsg("Write a short review first."); return; }
-    if (!isStudent) {
-      setMsg("Please log in to post a review.");
-      return;
-    }
+    setMsg("");
+    setPosting(true);
     try {
       await postReview(uni.id, { rating: Number(form.rating), text: form.text.trim() });
-      const updatedReviews = await getReviews(uni.id);
-      setReviews(updatedReviews);
       setForm({ rating: 5, text: "" });
       setMsg("Review published.");
+      await load(); // refreshes the list and the average rating
     } catch (err) {
-      if (err.message === 'UNAUTHORIZED') {
-        setMsg("Please log in to post a review.");
-      } else {
-        setMsg("Failed to publish review. Please try again.");
-      }
+      if (err.status === 401) sessionExpired();
+      else if (err.status === 409) setMsg("You have already reviewed this university.");
+      else setMsg("Failed to publish review. Please try again.");
+    } finally {
+      setPosting(false);
     }
   };
 
   const handleFavorite = async () => {
-    if (!isStudent) {
-      // Prompt to log in
-      setMsg("Please log in to save universities.");
-      return;
-    }
+    if (!isAuthenticated) { openAuth("login"); return; }
     setFavLoading(true);
     try {
       const saved = await toggle(uni.id);
-      setMsg(saved ? "Saved to your universities!" : "Removed from saved universities.");
+      setSaveMsg(saved ? "Saved to your universities!" : "Removed from saved universities.");
     } catch (err) {
-      if (err.message === 'UNAUTHORIZED') {
-        setMsg("Please log in to save universities.");
-      } else {
-        setMsg("Failed to update saved universities.");
-      }
+      if (err.status === 401) sessionExpired();
+      else setSaveMsg("Failed to update saved universities.");
     } finally {
       setFavLoading(false);
     }
@@ -140,6 +174,12 @@ export default function UniversityDetail() {
 
       <main className="wrap two">
         <div className="grow">
+          {uni.offline && (
+            <div className="alert" role="alert" style={{ marginBottom: 20 }}>
+              The server is unavailable. Showing a saved copy without study programmes or ratings.{" "}
+              <button className="link-btn" type="button" onClick={load}>Try again</button>
+            </div>
+          )}
           <div className="grid3" style={{ marginBottom: 20 }}>
             <div className="stat t0"><b>{uni.unit_count}</b>{uni.unitLabel}</div>
             <div className="stat t1"><b>{uni.type}</b>type</div>
@@ -164,7 +204,7 @@ export default function UniversityDetail() {
           <section className="card accent" style={{ marginTop: 20 }}>
             <h2>Study Programmes</h2>
             {majorsByFaculty.length === 0 ? (
-              <p className="mut">No programme data available yet.</p>
+              <p className="mut">{uni.offline ? "Programmes can't be loaded right now." : "No programme data available yet."}</p>
             ) : (
               majorsByFaculty.map(([faculty, majors]) => (
                 <div key={faculty} style={{ marginBottom: 20 }}>
@@ -184,41 +224,62 @@ export default function UniversityDetail() {
 
           <section className="card accent" style={{ marginTop: 20 }}>
             <h2>Student reviews</h2>
-            {reviews.length === 0 && <p className="mut">No reviews yet. Be the first to write one.</p>}
-            {reviews.map((r, i) => (
-              <div className="rk" key={i}>
-                <span><b>{r.author}</b> <span className="star">★ {r.rating}/5</span><br />{r.text}</span>
+            {reviewsError ? (
+              <p className="mut" role="alert">
+                Couldn't load reviews. <button className="link-btn" type="button" onClick={load}>Try again</button>
+              </p>
+            ) : reviews.length === 0 && (
+              <p className="mut">No reviews yet.</p>
+            )}
+            {reviews.map((r) => (
+              <div className="rk" key={r.id}>
+                <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+                  <b>{r.author}</b> <span className="star">★ {r.rating}/5</span>
+                  {r.createdAt && <span className="mut"> · {new Date(r.createdAt).toLocaleDateString("en-GB")}</span>}
+                  <br />{r.comment}
+                </span>
               </div>
             ))}
           </section>
         </div>
 
         <aside className="side">
-          <form className="card accent" onSubmit={submit}>
-            <h2>Rate this university</h2>
-            {!isStudent && <p className="mut" style={{ color: '#2F6FED', marginBottom: 12, fontSize: 13 }}>
-              🔒 Log in to post reviews
-            </p>}
-            <label className="lbl" htmlFor="rating">Rating</label>
-            <select className="inp" id="rating" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} disabled={!isStudent}>
-              {[5, 4, 3, 2, 1].map((n) => <option key={n}>{n}</option>)}
-            </select>
-            <label className="lbl" htmlFor="text">Your review</label>
-            <textarea className="inp area" id="text" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} disabled={!isStudent} placeholder={isStudent ? "Share your experience..." : "Log in to write a review"} />
-            <button className="btn full" type="submit" style={{ marginTop: 16 }} disabled={!isStudent || !form.text.trim()}>
-              Publish review
-            </button>
-            {msg && <p className="mut" role="status">{msg}</p>}
-          </form>
+          {authLoading ? null : isAuthenticated ? (
+            <form className="card accent" onSubmit={submit}>
+              <h2>Rate this university</h2>
+              <label className="lbl" htmlFor="rating">Rating</label>
+              <select className="inp" id="rating" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
+                {[5, 4, 3, 2, 1].map((n) => <option key={n}>{n}</option>)}
+              </select>
+              <label className="lbl" htmlFor="text">Your review</label>
+              <textarea className="inp area" id="text" maxLength={2000} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Share your experience..." />
+              <button className="btn full" type="submit" style={{ marginTop: 16 }} disabled={posting || !form.text.trim()}>
+                {posting ? "Publishing…" : "Publish review"}
+              </button>
+              {msg && <p className="mut" role="status">{msg}</p>}
+            </form>
+          ) : (
+            <section className="card accent">
+              <h2>Rate this university</h2>
+              {expired && <p className="alert" role="alert">Your session expired. Please log in again.</p>}
+              <p className="mut">Only logged-in users can write reviews.</p>
+              <button className="btn full" type="button" onClick={() => openAuth("login")}>Log in to write a review</button>
+              <p className="mut" style={{ marginBottom: 0, textAlign: "center" }}>
+                No account? <button className="link-btn" type="button" onClick={() => openAuth("register")}>Sign up</button>
+              </p>
+            </section>
+          )}
 
           <button
+            type="button"
             className={`btn btn3 full center ${isFavorite ? 'saved' : ''}`}
             onClick={handleFavorite}
-            disabled={favLoading || !isStudent}
+            disabled={favLoading || authLoading}
             style={{ marginTop: 12 }}
           >
             {isFavorite ? '★ Saved' : '☆ Save'}
           </button>
+          {saveMsg && <p className="mut" role="status">{saveMsg}</p>}
 
           <CompareButton uniId={uni.id} style={{ marginTop: 12 }} />
         </aside>
