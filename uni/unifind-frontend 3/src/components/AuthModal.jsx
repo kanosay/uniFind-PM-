@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../AuthContext.jsx";
 
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
 export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
   const { login, register, loginWithGoogle } = useAuth();
   const [mode, setMode] = useState(initialMode);
@@ -43,15 +45,15 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
   useEffect(() => {
     if (!isOpen) return;
 
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId || !window.google?.accounts?.id) {
+    if (!GOOGLE_CLIENT_ID) return;
+    if (!window.google?.accounts?.id) {
       console.warn('Google Identity Services not available');
       return;
     }
 
     // Initialize Google One Tap / Sign In button
     window.google.accounts.id.initialize({
-      client_id: clientId,
+      client_id: GOOGLE_CLIENT_ID,
       callback: async (response) => {
         // response.credential is the ID token
         try {
@@ -78,7 +80,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
         text: 'continue_with',
         shape: 'rectangular',
         logo_alignment: 'left',
-        width: '100%',
+        width: 320,
       });
       isGoogleInitialized.current = true;
     }
@@ -90,46 +92,6 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
       // Cleanup: we don't really need to unrender, but good practice
     };
   }, [isOpen, loginWithGoogle, onClose]);
-
-  // Fallback handler for when Google button isn't ready
-  const handleGoogleLogin = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      // If Google Identity Services loaded, the button callback handles it
-      // This fallback is for edge cases
-      if (window.google?.accounts?.id) {
-        // Trigger the One Tap prompt as fallback
-        window.google.accounts.id.prompt((notification) => {
-          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-            console.log('Google One Tap not displayed:', notification.getNotDisplayedReason());
-          }
-        });
-        return; // The callback will handle the actual login
-      }
-
-      // Dev mode fallback with mock
-      if (import.meta.env.DEV) {
-        const mockCredential = btoa(JSON.stringify({
-          alg: 'RS256', typ: 'JWT'
-        })) + '.' + btoa(JSON.stringify({
-          sub: '123456789',
-          email: 'test@student.local',
-          name: 'Test Student',
-          given_name: 'Test',
-        })) + '.signature';
-
-        await loginWithGoogle(mockCredential);
-        onClose();
-      } else {
-        setError('Google login not available. Please check your configuration.');
-      }
-    } catch (err) {
-      setError(err.message || String(err));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (!isOpen) return null;
 
@@ -213,11 +175,15 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
           </button>
         </form>
 
-        <div className="divider" style={{ margin: '20px 0', textAlign: 'center', position: 'relative' }}>
-          <span style={{ background: 'var(--bg, #fff)', padding: '0 12px', color: '#666' }}>or continue with</span>
-        </div>
+        {GOOGLE_CLIENT_ID && (
+          <>
+            <div className="divider" style={{ margin: '20px 0', textAlign: 'center', position: 'relative' }}>
+              <span style={{ background: 'var(--bg, #fff)', padding: '0 12px', color: '#666' }}>or continue with</span>
+            </div>
 
-        <div ref={googleButtonRef} style={{ width: '100%' }}></div>
+            <div ref={googleButtonRef} style={{ width: '100%' }}></div>
+          </>
+        )}
 
         <p className="mut" style={{ textAlign: 'center', marginTop: 16, fontSize: 14 }}>
           {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
