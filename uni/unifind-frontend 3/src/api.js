@@ -1,5 +1,5 @@
 // All data access lives here. Connects to the backend API at http://localhost:3000
-// Falls back to mock data from src/data/prague_universities_en.json if backend is unavailable.
+// University reads fall back to src/data/prague_universities_en.json if the backend is unavailable.
 import raw from "./data/prague_universities_en.json";
 
 export const meta = raw.meta;
@@ -26,6 +26,14 @@ const toCard = (u) => ({
   unitLabel: u.category === "University-type" || u.has_faculties ? "faculties" : "units",
   has_faculties: u.category === "University-type" || !!u.has_faculties,
 });
+
+/** Error for a non-2xx API response; keeps the HTTP status and the server's message. */
+const apiError = async (res) => {
+  const data = await res.json().catch(() => ({}));
+  const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+  err.status = res.status;
+  return err;
+};
 
 /** Offline fallback: filter the bundled JSON (university-level fields only). */
 function mockList(filters) {
@@ -63,63 +71,39 @@ export const getUniversities = async (filters = {}, { signal } = {}) => {
 
 /**
  * Fetch single university by ID from backend API.
- * Returns null if not found. Falls back to mock data if backend unavailable.
+ * Returns null if not found. If the backend fails, returns the bundled copy marked `offline: true`
+ * (no programmes or ratings), so the page can say so; throws when there is no copy either.
  */
 export const getUniversity = async (id) => {
   try {
     const res = await fetch(`${API_BASE}/university/${id}`);
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const u = await res.json();
-    // Transform backend response to match frontend expectations
-    return {
-      ...u,
-      unit_count: u.unitCount,
-      unitLabel: u.type === 'University-type' ? "faculties" : "units",
-      has_faculties: u.type === 'University-type',
-    };
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok) throw await apiError(res);
+    return toCard(await res.json());
   } catch (err) {
-    console.warn('Backend unavailable, using mock data:', err.message);
-    return mockUniversities.find((u) => u.id === Number(id)) || null;
+    console.warn('Backend unavailable, using bundled data:', err.message);
+    const copy = mockUniversities.find((u) => u.id === Number(id));
+    if (!copy) throw err;
+    return { ...toCard(copy), offline: true };
   }
 };
 
-/**
- * Fetch reviews for a university from backend API.
- * Falls back to in-memory store for demo purposes.
- */
-const reviewStore = new Map(); // Fallback for when backend is unavailable
-
+/** Newest reviews of a university: [{ id, rating, comment, author, createdAt }]. */
 export const getReviews = async (universityId) => {
-  try {
-    const res = await fetch(`${API_BASE}/review/list?universityId=${universityId}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return data.items || data.reviews || [];
-  } catch (err) {
-    console.warn('Reviews API unavailable, using memory store:', err.message);
-    return reviewStore.get(Number(universityId)) || [];
-  }
+  const res = await fetch(`${API_BASE}/review/list?universityId=${universityId}&pageSize=50`);
+  if (!res.ok) throw await apiError(res);
+  return (await res.json()).items ?? [];
 };
 
-/**
- * Post a review for a university.
- * Requires authentication in production.
- */
+/** Post a review (logged-in users only). Rejects with err.status 401, 409, … on failure. */
 export const postReview = async (universityId, review) => {
-  try {
-    const res = await fetch(`${API_BASE}/review/create`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ universityId, rating: review.rating, comment: review.text }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.warn('Review submission failed, storing in memory:', err.message);
-    reviewStore.set(Number(universityId), [review, ...getReviews(universityId)]);
-    return Promise.resolve(review);
-  }
+  const res = await fetch(`${API_BASE}/review/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ universityId, rating: review.rating, comment: review.text }),
+  });
+  if (!res.ok) throw await apiError(res);
+  return await res.json();
 };
 
 export const averageRating = (reviews) =>
@@ -142,8 +126,7 @@ export const addFavorite = async (universityId) => {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify({ universityId })
   });
-  if (res.status === 401) throw new Error('UNAUTHORIZED');
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await apiError(res);
   return await res.json();
 };
 
@@ -155,8 +138,7 @@ export const removeFavorite = async (universityId) => {
     method: 'DELETE',
     headers: getAuthHeaders()
   });
-  if (res.status === 401) throw new Error('UNAUTHORIZED');
-  if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await apiError(res);
   return true;
 };
 
@@ -167,8 +149,7 @@ export const checkFavorite = async (universityId) => {
   const res = await fetch(`${API_BASE}/university/favorites/${universityId}/check`, {
     headers: getAuthHeaders()
   });
-  if (res.status === 401) throw new Error('UNAUTHORIZED');
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await apiError(res);
   return await res.json();
 };
 
@@ -179,7 +160,6 @@ export const getFavorites = async ({ signal } = {}) => {
   const res = await fetch(`${API_BASE}/university/favorites?pageSize=50`, {
     headers: getAuthHeaders(), signal
   });
-  if (res.status === 401) throw new Error('UNAUTHORIZED');
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await apiError(res);
   return await res.json();
 };

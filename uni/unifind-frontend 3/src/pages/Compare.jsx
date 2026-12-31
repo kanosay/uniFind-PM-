@@ -5,7 +5,8 @@ import { useCompare } from "../CompareContext.jsx";
 export default function Compare() {
   const { slots, setSlot } = useCompare();
   const [all, setAll] = useState([]);
-  useEffect(() => { getUniversities().then((r) => setAll(r.items)); }, []);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { getUniversities().then((r) => { setAll(r.items); setOffline(r.fromMock); }); }, []);
   const find = (id) => all.find((u) => String(u.id) === id);
 
   const rows = [
@@ -24,6 +25,7 @@ export default function Compare() {
         <p className="mut lead">Pick up to three universities side by side.</p>
       </section>
       <main className="wrap">
+        {offline && <p className="alert" role="alert">The server is unavailable. Showing saved copies of the data, without ratings.</p>}
         <div className="grid3">
           {slots.map((id, i) => {
             const u = find(id);

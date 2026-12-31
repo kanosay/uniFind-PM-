@@ -19,11 +19,12 @@ export default function CareerTest() {
         return r.json();
       })
       .then((data) => {
+        if (!data.questions?.length) throw new Error("No test questions are available yet.");
         setQuestions(data.questions);
         setLoading(false);
       })
       .catch((err) => {
-        setError(err.message);
+        setError(err instanceof TypeError ? "Can't reach the server. Please try again later." : err.message);
         setLoading(false);
       });
   }, []);
@@ -87,7 +88,7 @@ export default function CareerTest() {
       sessionStorage.setItem("testResults", JSON.stringify(data.recommendedMajors));
       navigate("/test/results");
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof TypeError ? "Can't reach the server. Please try again." : err.message);
     } finally {
       setSubmitting(false);
     }
@@ -167,6 +168,7 @@ export default function CareerTest() {
                   textAlign: "left",
                   padding: "16px 20px",
                   height: "auto",
+                  color: "#1B2A6B",
                   border: answers[currentQuestion.id] === option.id ? "2px solid #2F6FED" : "1px solid #C9D1E6",
                   background: answers[currentQuestion.id] === option.id ? "#E8EEFC" : "#fff",
                 }}

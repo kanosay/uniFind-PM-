@@ -76,6 +76,11 @@ test('rating + review flow (one review per user)', async () => {
   assert.equal((await call('/api/review/create', { method: 'POST', token, body: { universityId: 2, rating: 9 } })).status, 400);
   const after = await call('/api/university/1/rating');
   assert.ok(after.body.reviewCount >= 1);
+  // The review UI relies on these field names.
+  const list = await call('/api/review/list?universityId=1&pageSize=50');
+  const mine = list.body.items.find((r) => r.id === ok.body.id);
+  assert.equal(mine.comment, 'Good');
+  assert.ok(mine.author && mine.createdAt);
 });
 
 test('audit list is admin-only; blog is a stub; career test serves 15 questions', async () => {

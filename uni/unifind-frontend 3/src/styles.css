@@ -95,3 +95,5 @@ h1{margin:0 0 8px;font-size:34px;font-weight:800;color:#1B2A6B}h2{margin:0 0 12p
 .btn.active{background:#28A745}
 .btn.active:hover{background:#218838}
 .badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:#28A745;color:#fff;font-size:12px;line-height:18px;text-align:center}
+
+.ft{padding:24px 48px;text-align:center;font-size:14px}.ft a{color:#4A5578;text-decoration:underline}

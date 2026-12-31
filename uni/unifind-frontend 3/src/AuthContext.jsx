@@ -30,6 +30,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authMode, setAuthMode] = useState(null); // 'login' | 'register' | null (dialog closed)
 
   const persist = useCallback((nextToken, nextUser) => {
     if (nextToken) localStorage.setItem(TOKEN_KEY, nextToken);
@@ -66,7 +67,13 @@ export function AuthProvider({ children }) {
   const loginWithGoogle = useCallback((credential) => authPost("/auth/google", { credential }), [authPost]);
   const logout = useCallback(() => persist(null, null), [persist]);
 
+  const openAuth = useCallback((mode = "login") => setAuthMode(mode), []);
+  const closeAuth = useCallback(() => setAuthMode(null), []);
+
   const value = {
+    authMode,
+    openAuth,
+    closeAuth,
     user,
     token,
     loading,

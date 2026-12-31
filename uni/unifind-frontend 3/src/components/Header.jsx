@@ -1,13 +1,9 @@
-import { useState } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
 import { useSaved } from "../SavedContext.jsx";
-import AuthModal from "./AuthModal.jsx";
 
 export default function Header() {
-  const { user, isAuthenticated, isStudent, isAdmin, logout } = useAuth();
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authMode, setAuthMode] = useState('login');
+  const { user, loading, isAuthenticated, isAdmin, logout, openAuth } = useAuth();
   const navigate = useNavigate();
   const { count } = useSaved();
 
@@ -36,21 +32,12 @@ export default function Header() {
             </span>
             <button className="btn btn2" type="button" onClick={handleLogout}>Logout</button>
           </div>
-        ) : (
+        ) : !loading && (
           <>
-            <button className="btn btn2" type="button" onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}>
-              Log In
-            </button>
-            <button className="btn" type="button" onClick={() => { setAuthMode('register'); setShowAuthModal(true); }}>
-              Sign Up
-            </button>
+            <button className="btn btn2" type="button" onClick={() => openAuth("login")}>Log In</button>
+            <button className="btn" type="button" onClick={() => openAuth("register")}>Sign Up</button>
           </>
         )}
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          initialMode={authMode}
-        />
       </div>
     </header>
   );
