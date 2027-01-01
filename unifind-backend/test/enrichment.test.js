@@ -134,6 +134,9 @@ test('fees by degree and programme', () => {
     feeFor({ uniType: 'Private', uniName, language, degree, field: 'Economics & Business', ...o });
   assert.equal(fee('NEWTON University', 'Czech', 'Bachelor'), 2850);
   assert.equal(fee('NEWTON University', 'Czech', 'Master'), 3260);
+  assert.equal(fee('NEWTON University', 'Czech', 'Bachelor', { name: 'Business Leadership' }), 6120);
+  assert.equal(fee('NEWTON University', 'English', 'Bachelor'), 4450);
+  assert.equal(fee('NEWTON University', 'English', 'Master'), 5630);
   assert.equal(fee('University of Finance and Administration', 'Czech', 'Master'), 3020);
   assert.equal(fee('Czech Technical University in Prague', 'English', 'Doctoral', { uniType: 'Public' }), 40);
   assert.equal(fee('University of Chemistry and Technology, Prague', 'English', 'Doctoral', { uniType: 'Public' }), 0);
@@ -144,6 +147,25 @@ test('fees by degree and programme', () => {
   assert.equal(fee(palestra, 'Czech', 'Bachelor', { name: 'Physical Education and Sport' }), 2810);
   assert.equal(fee('Metropolitan University Prague', 'Czech', 'Bachelor', { name: 'Psychology' }), 3540);
   assert.equal(fee('Metropolitan University Prague', 'Czech', 'Master', { name: 'Psychology (Master)' }), 2710);
+});
+
+test('programmes follow what the schools offer', () => {
+  const rows = (name) => {
+    const i = universities.findIndex((u) => u.name === name);
+    return rowsFor(universities[i], i);
+  };
+  assert.ok(rows('Prague College of Psychosocial Studies').every((r) => r.language === 'Czech'));
+  const leadership = rows('NEWTON University').filter((r) => r.name.startsWith('Business Leadership'));
+  assert.ok(leadership.length > 0);
+  assert.ok(leadership.every((r) => r.language === 'Czech' && r.study_mode === 'Full-time'));
+  assert.ok(rows('Unicorn University').some((r) => r.name === 'Business Management'));
+});
+
+test('majors_seed.sql hardcodes ids only for the public universities', () => {
+  const sql = fs.readFileSync(new URL('../db/data/majors_seed.sql', import.meta.url), 'utf8');
+  const ids = [...sql.matchAll(/^\((\d+), /gm)].map((m) => Number(m[1]));
+  assert.ok(ids.length > 0);
+  assert.ok(ids.every((id) => id >= 1 && id <= 8), 'look other universities up by name');
 });
 
 test('every university has a fee source: official or estimate', () => {
