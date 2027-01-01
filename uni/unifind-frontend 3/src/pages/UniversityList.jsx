@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getUniversities } from "../api.js";
 import UniversityCard from "../components/UniversityCard.jsx";
+import SlowHint from "../components/SlowHint.jsx";
 
 const SORT_OPTIONS = [
   { value: "name", label: "Name (A–Z)" },
@@ -135,7 +136,10 @@ export default function UniversityList() {
 
       <main className="wrap" style={{ opacity: loading && loadedOnce ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={loading}>
         {!loadedOnce ? (
-          <p className="mut">Loading universities…</p>
+          <>
+            <p className="mut">Loading universities…</p>
+            <SlowHint />
+          </>
         ) : result.items.length ? (
           <div className="grid3">{result.items.map((u) => <UniversityCard key={u.id} uni={u} />)}</div>
         ) : (

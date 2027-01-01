@@ -166,7 +166,8 @@ test('combined filters', async () => {
   assert.ok(med.body.items.some((u) => u.name === 'Charles University'));
   const free = await call('/api/university/list?language=Czech&type=Public&maxFee=0');
   assert.equal(free.body.total, 8);
-  const none = await call('/api/university/list?language=English&maxFee=100');
+  // Bachelor only: some public doctoral programmes in English cost next to nothing (CTU 40 EUR, UCT free).
+  const none = await call('/api/university/list?language=English&maxFee=100&degree=Bachelor');
   assert.equal(none.body.total, 0);
 });
 

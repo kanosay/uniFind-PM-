@@ -140,7 +140,7 @@ The career test uses a tag-based scoring system:
 - Seed: `db/enrichment.js` holds deterministic rules (no randomness). Programs come from faculty names. The doctoral level is stored as `Doctoral` (schema CHECK constraint); the API shows `PhD` and the list filter accepts both. PhD only at the 11 accredited universities.
 - List API: `q` matches faculty and major names, `minRating` is counted in `total`, sort directions fixed, default `pageSize` is 100, the `field` alias was removed (use `fieldOfStudy` / `category`).
 - List page: inputs stay mounted while loading, search and fee are debounced, stale requests are aborted, the header shows the server total.
-- Fees: `FEES` in `db/enrichment.js` holds published 2025/26 tuition per university (CZK at ~24.5 CZK/EUR), with per-faculty overrides; schools without a published price list are marked `estimate` and their university note says so. Cards show the fee range.
+- Fees: `FEES` in `db/enrichment.js` holds tuition per university (2026/27 or latest published, EU rate, CZK at ~24.5 CZK/EUR; checked 2027-01-01), with per-faculty and per-programme overrides; fees not confirmed on an official price list are marked `estimate` and their university note says so. Cards show the fee range.
 - Removed: `uni/__MACOSX/`, root `unifind_database.sql`, `verify_seed.js`, `scripts/diagnose.js`, `setup-career-test.*`, old status docs (setup now lives in README "Running locally").
 
 ## Data Sources
