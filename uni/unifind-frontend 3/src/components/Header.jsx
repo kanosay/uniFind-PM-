@@ -27,7 +27,7 @@ export default function Header() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         {isAuthenticated ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span className="mut" style={{ maxWidth: 180, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+            <span style={{ color: "#DCE4FA", maxWidth: 180, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
               {user?.displayName} {isAdmin && <span className="tag t1" style={{ fontSize: 10, marginLeft: 6 }}>Admin</span>}
             </span>
             <button className="btn btn2" type="button" onClick={handleLogout}>Logout</button>
