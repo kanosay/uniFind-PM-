@@ -12,6 +12,8 @@ export const PHD_UNIVERSITIES = new Set([
 
 const ENGLISH_ONLY = new Set(['Anglo-American University', 'University of New York in Prague', 'Architectural Institute in Prague']);
 const BACHELOR_ONLY = new Set(['Art & Design Institute', 'Medical College', 'College of Physical Education and Sport Palestra']);
+// No degree programme in English (pvsps.cz/en), whatever the faculty rules say.
+const CZECH_ONLY = new Set(['Prague College of Psychosocial Studies']);
 const ONLINE_SCHOOLS = new Set(['Unicorn University', 'NEWTON University', 'AMBIS University', 'University of Finance and Administration']);
 
 const IT = 'IT & Computer Science', EB = 'Economics & Business', ET = 'Engineering & Technology', MH = 'Medicine & Health';
@@ -29,8 +31,8 @@ export const FIELD_TAGS = {
   [AE]: ['science', 'engineering', 'analytical', 'practical', 'social'],
 };
 
-// p(name, field, { long: long-cycle Master only, en: also taught in English })
-const p = (name, field, o = {}) => ({ name, field, longCycle: !!o.long, english: !!o.en });
+// p(name, field, { long: long-cycle Master only, en: also taught in English, modes: overrides the school's study modes })
+const p = (name, field, o = {}) => ({ name, field, longCycle: !!o.long, english: !!o.en, modes: o.modes });
 
 // Ordered: first matching rule wins. Unmatched units (research centres, lifelong learning) get no programs.
 const RULES = [
@@ -89,6 +91,8 @@ const RULES = [
   [/Marketing/, [p('Marketing Communication', EB)]],
   [/Human Resources/, [p('Human Resource Management', EB)]],
   [/International Business/, [p('International Business', EB, { en: true })]],
+  [/Business Leadership/, [p('Business Leadership', EB, { modes: ['Full-time'] })]], // newton.university: Czech, on campus
+  [/Business Management/, [p('Business Management', EB, { en: true })]], // unicornuniversity.net
   [/Economics and Management/, [p('Economics and Management', EB, { en: true })]],
   [/Business|Management/, [p('Business Administration', EB, { en: true }), p('Management', EB)]],
   [/Econom/, [p('Economics', EB, { en: true })]],
@@ -128,6 +132,7 @@ const isPublic = (type) => type === 'Public' || type === 'State';
 
 export function languagesFor(uni, program) {
   if (ENGLISH_ONLY.has(uni.name)) return ['English'];
+  if (CZECH_ONLY.has(uni.name)) return ['Czech'];
   return program.english ? ['Czech', 'English'] : ['Czech'];
 }
 
@@ -182,9 +187,9 @@ const FEES = {
   'United University (Prague)': { src: 'estimate', czech: 1920 },
   'Architectural Institute in Prague': { src: 'official', english: 8600 }, // EUR 4,300 per term
   'Unicorn University': { src: 'estimate', czech: 3060, english: 3880 }, // CZK 75,000 / 95,000 (2024/25)
-  'NEWTON University': { src: 'official', // CZK 34,950 (bachelor) / 39,950 (master) per semester
-    czech: { Bachelor: 2850, Master: 3260 }, english: { Bachelor: 2850, Master: 3260 },
-    note: 'The English-taught rate is assumed to match the Czech one.' },
+  'NEWTON University': { src: 'official', // per semester: CZK 34,950 / 39,950 Economics and Management, 74,950 Business Leadership
+    czech: { Bachelor: 2850, Master: 3260 }, czechByName: [[/Business Leadership/, 6120]],
+    english: { Bachelor: 4450, Master: 5630 } }, // CZK 54,500 / 69,000 per semester (EU)
   'Medical College': { src: 'estimate', czech: 1670, // CZK 20,500 per semester
     czechByName: [[/Physiotherapy/, 3310]] }, // CZK 40,500 per semester
   'College of Physical Education and Sport Palestra': { src: 'official', czech: 2810, // CZK 68,900
@@ -254,7 +259,7 @@ export function buildProgramRows(uni, faculties) {
       const degrees = degreesFor(uni.name, prog.longCycle).filter((d) => !only || d === only);
       for (const degree of degrees) {
         for (const language of languagesFor(uni, prog)) {
-          for (const studyMode of studyModesFor({ uniName: uni.name, uniType: uni.type, field: prog.field, degree })) {
+          for (const studyMode of prog.modes ?? studyModesFor({ uniName: uni.name, uniType: uni.type, field: prog.field, degree })) {
             const longMaster = prog.longCycle && degree === 'Master';
             const suffix = [degree === 'Bachelor' || longMaster ? null : degree === 'Doctoral' ? 'PhD' : degree,
               language === 'English' && !ENGLISH_ONLY.has(uni.name) ? 'English' : null,
