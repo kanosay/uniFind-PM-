@@ -131,56 +131,75 @@ export function languagesFor(uni, program) {
   return program.english ? ['Czech', 'English'] : ['Czech'];
 }
 
-// Field-based fallbacks (EUR/yr) for schools that publish no usable 2025/26 price list.
+// Field-based fallbacks (EUR/yr) for schools whose price list could not be confirmed.
 const PUBLIC_EN = { [MH]: 14000, [IT]: 5000, [ET]: 5000, [EB]: 5500, [NS]: 4500, [AE]: 4000, [AD]: 5000, [SH]: 4000, [LP]: 4000 };
 const PRIVATE_CZ = { [IT]: 3200, [EB]: 2600, [ET]: 3000, [MH]: 3000, [AD]: 3800, [LP]: 2800, [SH]: 2400, [NS]: 2800, [AE]: 2800 };
 const PRIVATE_EN = { [IT]: 7500, [EB]: 7000, [ET]: 7000, [MH]: 6000, [AD]: 8000, [LP]: 6500, [SH]: 6000, [NS]: 6500, [AE]: 6500 };
 
 /**
- * Published tuition, EUR per academic year (CZK prices converted at ~24.5 CZK/EUR), researched 2026-12.
- * src: 'official' = taken from the school's own fee page/decree; 'estimate' = no usable 2025/26 figure found.
- * english / czech: a number, or { Bachelor, Master, Doctoral }. byFaculty: [regex on faculty name, value] overrides.
+ * Tuition, EUR per academic year, EU/EFTA rate (CZK converted at ~24.5 CZK/EUR), checked 2027-01-01.
+ * Figures are for 2026/27, or the latest year the school has published.
+ * src: 'official' = taken from the school's own fee page/decree; 'estimate' = not confirmed on an official price list.
+ * english / czech: a number, or { Bachelor, Master, Doctoral }.
+ * byFaculty: [regex on faculty name, value] overrides for English; czechByName: [regex on program name, value] for Czech.
+ * note: shown after the source sentence when only part of a school's fees is confirmed.
  * Czech-taught study at public universities is free by law and never looked up here.
  */
 const FEES = {
   'Charles University': { src: 'official', english: 4500, byFaculty: [
-    [/^First Faculty of Medicine/, 24250], // en.lf1.cuni.cz, 2025/26
+    [/^First Faculty of Medicine/, 24250], // en.lf1.cuni.cz, 2026/27 and 2027/28
     [/^(Second|Third) Faculty of Medicine/, 17140], // CZK 420,000
     [/^Faculty of Medicine in Pilsen/, 15820],
     [/^Faculty of Medicine in Hradec Králové/, 16230],
     [/^Faculty of Science$/, 2450], // CZK 60,000
-  ], note: 'English-taught medicine and science fees are official; other English programmes are estimated.' },
-  'Czech Technical University in Prague': { src: 'official', english: { Bachelor: 4490, Master: 5390, Doctoral: 5390 }, // CZK 110,000 / 132,000
-    byFaculty: [[/Information Technology/, 5220]] }, // CZK 128,000
-  'Prague University of Economics and Business': { src: 'official', english: 5000 },
-  'Czech University of Life Sciences Prague': { src: 'estimate', english: 3000, byFaculty: [
-    [/Environmental Sciences/, 1530], // CZK 37,500 (non-EU)
-    [/Tropical/, 2450], // CZK 60,000
-  ] },
-  'University of Chemistry and Technology, Prague': { src: 'official', english: 3170 }, // CZK 79,200
-  'Academy of Performing Arts in Prague': { src: 'estimate', english: 8000, byFaculty: [[/Film/, 20000]], // FAMU MA CZK 490,000
-    note: 'FAMU English master fees are official; other English programmes are estimated.' },
-  'Academy of Fine Arts in Prague': { src: 'official', english: 5000 },
+  ], note: 'Confirmed for the Prague medical faculties; other English programmes are estimated.' },
+  'Czech Technical University in Prague': { src: 'official',
+    english: { Bachelor: 4490, Master: 5390, Doctoral: 40 }, // CZK 55,000 / 66,000 / 500 per semester
+    byFaculty: [[/Information Technology/, { Bachelor: 5220, Master: 5220, Doctoral: 40 }]] }, // CZK 64,000 per semester
+  'Prague University of Economics and Business': { src: 'official', english: 5000,
+    note: 'Students starting from 2027/28 pay 6,000 EUR.' },
+  'Czech University of Life Sciences Prague': { src: 'official', english: 510, byFaculty: [ // CZK 12,500
+    [/^Faculty of Engineering$/, 530], // CZK 13,000
+    [/Tropical/, { Bachelor: 530, Master: 2450 }], // CZK 13,000 (2027/28); master not confirmed
+  ], note: 'Some master and doctoral rates are not confirmed.' },
+  'University of Chemistry and Technology, Prague': { src: 'official',
+    english: { Bachelor: 3450, Master: 3450, Doctoral: 0 } }, // CZK 84,500
+  'Academy of Performing Arts in Prague': { src: 'estimate', english: 8000, byFaculty: [
+    [/Film/, { Bachelor: 9880, Master: 20000, Doctoral: 20000 }], // FAMU 2027/28: CZK 242,000 / 490,000
+  ], note: 'FAMU bachelor and master fees are based on its 2027/28 list.' },
+  'Academy of Fine Arts in Prague': { src: 'official', english: 6000 }, // Art in Context, years 1-2
   'Academy of Arts, Architecture and Design in Prague': { src: 'official', english: 7300 }, // CZK 89,000 per semester
   'Police Academy of the Czech Republic in Prague': { src: 'official' }, // Czech-taught only, free
-  'University of Finance and Administration': { src: 'official', czech: 2860, english: 3840 }, // CZK 35,000 / 47,000 per semester
-  'Metropolitan University Prague': { src: 'official', czech: 2710, english: 3540 }, // CZK 65,000 / 85,000
-  'CEVRO University': { src: 'estimate', czech: 4560, english: 4560 }, // CZK 55,900 per semester (2026/27 list)
-  'AMBIS University': { src: 'estimate', czech: 2330 }, // ~CZK 28,500 per semester
-  'Anglo-American University': { src: 'official', english: 9170 }, // EUR 4,585 per semester (EU/EFTA)
-  'University of New York in Prague': { src: 'official', english: 10040 }, // CZK 252,300 (EU/EFTA)
+  'University of Finance and Administration': { src: 'official', czech: 3020, english: 3840 }, // CZK 37,000 / 47,000 per semester
+  'Metropolitan University Prague': { src: 'official', czech: 2710, english: 3540, // CZK 65,000 / 85,000
+    czechByName: [[/Psycholog/, { Bachelor: 3540 }]] },
+  'CEVRO University': { src: 'estimate', czech: 4560, english: 4560 }, // CZK 55,900 per semester (English EBP list)
+  'AMBIS University': { src: 'estimate', czech: 2360, // "from" CZK 28,900 per semester
+    czechByName: [[/Security/, 2850]] }, // "from" CZK 34,900 per semester
+  'Anglo-American University': { src: 'official', english: 10240 }, // CZK 125,489 per semester
+  'University of New York in Prague': { src: 'official', english: 10550 }, // CZK 258,500
   'University of Economics and Management': { src: 'estimate', czech: 2450 }, // ~CZK 60,000 (2024)
   'United University (Prague)': { src: 'estimate', czech: 1920 },
   'Architectural Institute in Prague': { src: 'official', english: 8600 }, // EUR 4,300 per term
   'Unicorn University': { src: 'estimate', czech: 3060, english: 3880 }, // CZK 75,000 / 95,000 (2024/25)
-  'NEWTON University': { src: 'official', czech: 5630, english: 5630 }, // CZK 69,000 per semester (EU)
+  'NEWTON University': { src: 'official', // CZK 34,950 (bachelor) / 39,950 (master) per semester
+    czech: { Bachelor: 2850, Master: 3260 }, english: { Bachelor: 2850, Master: 3260 },
+    note: 'The English-taught rate is assumed to match the Czech one.' },
+  'Medical College': { src: 'estimate', czech: 1670, // CZK 20,500 per semester
+    czechByName: [[/Physiotherapy/, 3310]] }, // CZK 40,500 per semester
+  'College of Physical Education and Sport Palestra': { src: 'official', czech: 2810, // CZK 68,900
+    czechByName: [[/Physiotherapy/, 3260]] }, // CZK 79,900
+  'Art & Design Institute': { src: 'estimate', czech: 6120, english: 7700 }, // CZK 150,000 / EUR 7,700 (2027/28)
+  'Prague College of Psychosocial Studies': { src: 'official', czech: 2730, // social work, CZK 33,500 per semester
+    czechByName: [[/Psycholog/, 3310]], // CZK 40,500 per semester
+    note: 'Based on first-year bachelor fees.' },
 };
 
 export function feeNote(uniName) {
   const f = FEES[uniName];
   const base = f?.src === 'official'
-    ? 'Tuition: published 2025/26 rates (CZK converted at about 24.5 CZK/EUR).'
-    : 'Tuition: estimated, no published 2025/26 price list was found.';
+    ? 'Tuition: from the published price list (2026/27 or latest available, EU rate, about 24.5 CZK/EUR).'
+    : 'Tuition: estimate, not confirmed on an official price list.';
   return f?.note ? `${base} ${f.note}` : base;
 }
 
@@ -190,7 +209,9 @@ export function feeFor({ uniType, uniName, language, field, name = '', faculty =
   const f = FEES[uniName] ?? {};
   if (language === 'Czech' && !ENGLISH_ONLY.has(uniName)) {
     if (isPublic(uniType)) return 0;
-    return pick(f.czech, degree) ?? PRIVATE_CZ[field] ?? 2800;
+    const own = f.czechByName?.find(([re]) => re.test(name));
+    return own?.[1]?.[degree] ?? (typeof own?.[1] === 'number' ? own[1] : undefined)
+      ?? pick(f.czech, degree) ?? PRIVATE_CZ[field] ?? 2800;
   }
   const hit = f.byFaculty?.find(([re]) => re.test(faculty));
   const published = pick(hit?.[1], degree) ?? pick(f.english, degree);
