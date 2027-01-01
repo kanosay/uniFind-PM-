@@ -169,27 +169,8 @@ INSERT INTO major (university_id, faculty_id, name, degree_level, language, stud
 (8, (SELECT id FROM faculty WHERE university_id=8 AND name='Department of Graphic Design'), 'Graphic Design', 'Bachelor', 'Czech', 'Full-time', 0, 'Creative portfolio', ARRAY['design', 'creative', 'arts', 'technical', 'media']),
 (8, (SELECT id FROM faculty WHERE university_id=8 AND name='Department of Applied Arts I'), 'Product Design', 'Bachelor', 'Czech', 'Full-time', 0, 'Creative portfolio', ARRAY['design', 'creative', 'engineering', 'innovation', 'technical']),
 
--- Anglo-American University (id=14) - Private, all English, paid
-(14, (SELECT id FROM faculty WHERE university_id=14 AND abbreviation='SBu'), 'Business Administration', 'Bachelor', 'English', 'Full-time', 9500, 'No exam', ARRAY['business', 'management', 'international', 'entrepreneurship', 'communication']),
-(14, (SELECT id FROM faculty WHERE university_id=14 AND abbreviation='SBu'), 'International Finance', 'Bachelor', 'English', 'Full-time', 9500, 'No exam', ARRAY['business', 'analytical', 'economics', 'international', 'management']),
-(14, (SELECT id FROM faculty WHERE university_id=14 AND name='School of Arts, Humanities and Social Sciences'), 'Humanities', 'Bachelor', 'English', 'Full-time', 9500, 'No exam', ARRAY['humanities', 'communication', 'international', 'creative', 'analytical']),
-(14, (SELECT id FROM faculty WHERE university_id=14 AND name='School of Arts, Humanities and Social Sciences'), 'Journalism and Communications', 'Bachelor', 'English', 'Full-time', 9500, 'No exam', ARRAY['journalism', 'communication', 'creative', 'media', 'international']),
-(14, (SELECT id FROM faculty WHERE university_id=14 AND abbreviation='SIRD'), 'International Relations and Diplomacy', 'Bachelor', 'English', 'Full-time', 9500, 'No exam', ARRAY['international', 'law', 'communication', 'analytical', 'business']),
-
--- University of New York in Prague (id=15) - Private, all English, paid
-(15, (SELECT id FROM faculty WHERE university_id=15 AND name='School of Business and IT'), 'Business Administration', 'Bachelor', 'English', 'Full-time', 11000, 'No exam', ARRAY['business', 'management', 'international', 'entrepreneurship', 'technical']),
-(15, (SELECT id FROM faculty WHERE university_id=15 AND name='School of Business and IT'), 'Information Technology', 'Bachelor', 'English', 'Full-time', 11000, 'No exam', ARRAY['technical', 'computer_science', 'business', 'innovation', 'analytical']),
-(15, (SELECT id FROM faculty WHERE university_id=15 AND name='School of Psychology'), 'Psychology', 'Bachelor', 'English', 'Full-time', 11000, 'No exam', ARRAY['medical', 'science', 'research', 'analytical', 'communication']),
-(15, (SELECT id FROM faculty WHERE university_id=15 AND name='School of International Relations and Media Studies'), 'International Relations', 'Bachelor', 'English', 'Full-time', 11000, 'No exam', ARRAY['international', 'law', 'communication', 'business', 'analytical']),
-(15, (SELECT id FROM faculty WHERE university_id=15 AND name='School of International Relations and Media Studies'), 'Media Studies', 'Bachelor', 'English', 'Full-time', 11000, 'No exam', ARRAY['journalism', 'communication', 'creative', 'media', 'international']),
-
--- Unicorn University (id=21) - Private, Czech, paid
-(21, (SELECT id FROM faculty WHERE university_id=21 AND name='Software Development (BA)'), 'Software Development', 'Bachelor', 'Czech', 'Combined', 6000, 'No exam', ARRAY['technical', 'computer_science', 'engineering', 'innovation', 'analytical']),
-(21, (SELECT id FROM faculty WHERE university_id=21 AND name='Business Management (BA)'), 'Business Management', 'Bachelor', 'Czech', 'Combined', 6000, 'No exam', ARRAY['business', 'management', 'entrepreneurship', 'communication', 'analytical']),
-(21, (SELECT id FROM faculty WHERE university_id=21 AND name='Applied Economics and Data Analysis (MA)'), 'Applied Economics and Data Analysis', 'Master', 'Czech', 'Combined', 7000, 'No exam', ARRAY['economics', 'analytical', 'technical', 'business', 'research']),
-
--- NEWTON University (id=22) - Private, Czech, paid
-(22, (SELECT id FROM faculty WHERE university_id=22 AND name='Economics and Management (BA + MA)'), 'Economics and Management', 'Bachelor', 'Czech', 'Combined', 6500, 'No exam', ARRAY['economics', 'business', 'management', 'analytical', 'entrepreneurship']),
-(22, (SELECT id FROM faculty WHERE university_id=22 AND name='Business Leadership (BA)'), 'Business Leadership', 'Bachelor', 'Czech', 'Combined', 6500, 'No exam', ARRAY['business', 'leadership', 'management', 'communication', 'entrepreneurship'])
+-- Private schools are looked up by name: only the public universities (ids 1-8) have stable ids.
+-- Their other programmes come from the faculty rules in enrichment.js.
+((SELECT id FROM university WHERE name='Anglo-American University'), (SELECT id FROM faculty WHERE university_id=(SELECT id FROM university WHERE name='Anglo-American University') AND name='School of Arts, Humanities and Social Sciences'), 'Journalism and Media Studies', 'Bachelor', 'English', 'Full-time', 10240, 'No exam', ARRAY['journalism', 'communication', 'creative', 'media', 'international'])
 
 ON CONFLICT DO NOTHING;
