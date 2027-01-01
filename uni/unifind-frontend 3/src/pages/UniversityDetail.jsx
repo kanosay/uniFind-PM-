@@ -5,6 +5,7 @@ import CompareButton from "../components/CompareButton.jsx";
 import { groupUnits } from "../lib/unitGroups.js";
 import { useAuth } from "../AuthContext.jsx";
 import { useSaved } from "../SavedContext.jsx";
+import SlowHint from "../components/SlowHint.jsx";
 
 export default function UniversityDetail() {
   const { id } = useParams();
@@ -87,7 +88,7 @@ export default function UniversityDetail() {
       </main>
     );
   }
-  if (uni === undefined) return <main className="wrap"><p>Loading…</p></main>;
+  if (uni === undefined) return <main className="wrap"><p>Loading…</p><SlowHint /></main>;
   if (uni === null) return <main className="wrap"><h1>University not found</h1><Link to="/">Back to list</Link></main>;
 
   const avg = uni.averageRating ?? averageRating(reviews);

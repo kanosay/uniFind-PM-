@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import SlowHint from "../components/SlowHint.jsx";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
 
@@ -98,6 +99,7 @@ export default function CareerTest() {
     return (
       <main className="wrap" style={{ textAlign: "center", paddingTop: 100 }}>
         <div className="btn" style={{ width: "auto", pointerEvents: "none" }}>Loading test…</div>
+        <SlowHint />
       </main>
     );
   }
