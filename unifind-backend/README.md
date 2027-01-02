@@ -26,7 +26,7 @@ services/
   university-service/    list+filter+sort, detail, search, compare          :3002
   rating-service/        GET /university/:id/rating, reviews                :3003
   test-service/          major finder – SKELETON (501)                      :3004
-  blog-service/          blog + comments – SKELETON (501)                   :3005
+  blog-service/          student blog: posts + comments                     :3005
   audit-service/         GET /audit/list (admin)                            :3006
 shared/                  config, db pool, errors, JWT auth/roles, audit writer, service bootstrap
 db/                      migrations/, seed.js, migrate.js, data/ (source JSON)
@@ -55,7 +55,8 @@ Errors are always `{ "error": { "code", "message", "details?" } }`.
   Major / language / fee filters work but match nothing until it is filled (PBS 7.1).
 - **Rankings**: sources QS/THE/ARWU are seeded, `ranking_entry` is empty (PBS 11.1/11.3).
   Until then `rankedGlobally` is false for everyone.
-- **Test and blog services**: tables exist, routes return 501 (PBS 13, 14).
+- **Blog**: posts are not checked for whether the author is really a student; admins can hide posts
+  (`POST /api/blog/:id/hide`). Posts survive `db:seed`.
 - Audit logging exists for register and review; add `writeAudit()` to future create/update/delete actions.
 
 ## Design notes
