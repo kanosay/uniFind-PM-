@@ -225,6 +225,10 @@ export default function UniversityDetail() {
 
           <section className="card accent" style={{ marginTop: 20 }}>
             <h2>Student reviews</h2>
+            <p className="mut">
+              Admission, exams, dormitories and costs:{" "}
+              <Link className="go" to={`/blog?universityId=${uni.id}`}>read student posts about this university →</Link>
+            </p>
             {reviewsError ? (
               <p className="mut" role="alert">
                 Couldn't load reviews. <button className="link-btn" type="button" onClick={load}>Try again</button>
