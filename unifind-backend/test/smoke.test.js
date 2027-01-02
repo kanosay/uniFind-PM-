@@ -83,10 +83,10 @@ test('rating + review flow (one review per user)', async () => {
   assert.ok(mine.author && mine.createdAt);
 });
 
-test('audit list is admin-only; blog is a stub; career test serves 15 questions', async () => {
+test('audit list is admin-only; blog list is public; career test serves 15 questions', async () => {
   assert.equal((await call('/api/audit/list')).status, 401);
   assert.equal((await call('/api/audit/list', { token })).status, 403);
-  assert.equal((await call('/api/blog/list')).status, 501);
+  assert.equal((await call('/api/blog/list')).status, 200);
   assert.equal((await call('/api/test/questions')).body.questions.length, 15);
 });
 

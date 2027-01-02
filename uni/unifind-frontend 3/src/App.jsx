@@ -11,6 +11,8 @@ import TestResults from "./pages/TestResults.jsx";
 import { AuthProvider, useAuth } from "./AuthContext.jsx";
 import { SavedProvider } from "./SavedContext.jsx";
 import Saved from "./pages/Saved.jsx";
+import Blog from "./pages/Blog.jsx";
+import BlogPost from "./pages/BlogPost.jsx";
 
 // Rendered at the top level: inside a .card, the card's hover transform would trap the fixed overlay.
 function AuthDialog() {
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="/universities/:id" element={<UniversityDetail />} />
         <Route path="/compare" element={<Compare />} />
         <Route path="/saved" element={<Saved />} />
+        <Route path="/blog" element={<Blog />} />
+        <Route path="/blog/:id" element={<BlogPost />} />
         <Route path="/test" element={<CareerTest />} />
         <Route path="/test/results" element={<TestResults />} />
         <Route path="*" element={<main className="wrap"><h1>Page not found</h1></main>} />

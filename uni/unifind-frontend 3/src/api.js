@@ -163,3 +163,27 @@ export const getFavorites = async ({ signal } = {}) => {
   if (!res.ok) throw await apiError(res);
   return await res.json();
 };
+
+// ── Student blog ──
+const blogRequest = async (path, { method = 'GET', body, signal } = {}) => {
+  const res = await fetch(`${API_BASE}/blog${path}`, {
+    method,
+    signal,
+    headers: { ...(body && { 'Content-Type': 'application/json' }), ...getAuthHeaders() },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw await apiError(res);
+  return res.status === 204 ? null : res.json();
+};
+
+/** Published posts, newest first: { items, total, page, pageSize }. */
+export const getPosts = (filters = {}, { signal } = {}) => {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) params.append(k, v);
+  return blogRequest(`/list?${params.toString()}`, { signal });
+};
+export const getPost = (id, { signal } = {}) => blogRequest(`/${encodeURIComponent(id)}`, { signal });
+export const createPost = (post) => blogRequest('/create', { method: 'POST', body: post });
+export const deletePost = (id) => blogRequest(`/${id}`, { method: 'DELETE' });
+export const addComment = (postId, body) => blogRequest(`/${postId}/comment`, { method: 'POST', body: { body } });
+export const deleteComment = (id) => blogRequest(`/comment/${id}`, { method: 'DELETE' });

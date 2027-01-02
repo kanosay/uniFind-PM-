@@ -97,3 +97,15 @@ h1{margin:0 0 8px;font-size:34px;font-weight:800;color:#1B2A6B}h2{margin:0 0 12p
 .badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:#28A745;color:#fff;font-size:12px;line-height:18px;text-align:center}
 
 .ft{padding:24px 48px;text-align:center;font-size:14px}.ft a{color:#4A5578;text-decoration:underline}
+
+/* Student blog */
+.topics{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{border:1px solid #C9D1E6;background:#fff;color:#1B2A6B;border-radius:20px;padding:8px 16px;font:600 14px Inter,Arial,sans-serif;cursor:pointer}
+.chip:hover{background:#E8EEFC}
+.chip.on{background:#1B2A6B;border-color:#1B2A6B;color:#fff}
+.post-card{display:block;margin-bottom:16px;overflow-wrap:anywhere}
+.post-card h2{margin:8px 0 6px}
+.prose{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.tall{height:220px}
+.comment{padding:12px 0;border-bottom:1px solid #E6EAF5;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){.hd nav{flex-basis:100%!important;column-gap:16px!important}.hd .btn{white-space:nowrap}}
